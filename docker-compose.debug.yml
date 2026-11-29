@@ -1,0 +1,11 @@
+# Developpement uniquement : publie chaque microservice sur la machine (127.0.0.1) pour Swagger et Postman.
+#   docker compose -f docker-compose.yml -f docker-compose.debug.yml up --build -d
+services:
+  client-service:
+    ports: ["127.0.0.1:8081:8081"]
+  contract-service:
+    ports: ["127.0.0.1:8082:8082"]
+  claim-service:
+    ports: ["127.0.0.1:8083:8083"]
+  compensation-service:
+    ports: ["127.0.0.1:8084:8084"]
