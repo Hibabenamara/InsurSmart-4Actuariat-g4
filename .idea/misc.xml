@@ -1,21 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
+  <component name="Black">
+    <option name="sdkName" value="Python 3.14 virtualenv at C:\Users\Pc\InsurSmart-4Actuariat-g4\Backend\miscroservices\notification-service\venv" />
+  </component>
   <component name="ExternalStorageConfigurationManager" enabled="true" />
   <component name="MavenProjectsManager">
     <option name="originalFiles">
       <list>
-        <option value="$PROJECT_DIR$/Backend/miscroservices/claim-service/pom.xml" />
-        <option value="$PROJECT_DIR$/Backend/discovery/pom.xml" />
-        <option value="$PROJECT_DIR$/Backend/miscroservices/client-service/pom.xml" />
-        <option value="$PROJECT_DIR$/contrat-service/pom.xml" />
-        <option value="$PROJECT_DIR$/Backend/miscroservices/contrat-service/pom.xml" />
         <option value="$PROJECT_DIR$/Backend/gateway/pom.xml" />
+        <option value="$PROJECT_DIR$/Backend/discovery/pom.xml" />
+        <option value="$PROJECT_DIR$/Backend/miscroservices/contrat-service/pom.xml" />
+        <option value="$PROJECT_DIR$/Backend/miscroservices/compensation-service/pom.xml" />
+        <option value="$PROJECT_DIR$/Backend/miscroservices/client-service/pom.xml" />
+        <option value="$PROJECT_DIR$/Backend/miscroservices/claim-service/pom.xml" />
       </list>
-    </option>
-    <option name="ignoredFiles">
-      <set>
-        <option value="$PROJECT_DIR$/contrat-service/pom.xml" />
-      </set>
     </option>
   </component>
   <component name="ProjectRootManager" version="2" languageLevel="JDK_25" default="true" project-jdk-name="openjdk-25" project-jdk-type="JavaSDK">
