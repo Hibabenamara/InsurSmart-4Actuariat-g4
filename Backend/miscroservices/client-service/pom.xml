@@ -17,6 +17,8 @@
     <properties>
         <java.version>17</java.version>
         <spring-cloud.version>2024.0.0</spring-cloud.version>
+        <!-- Lombok recent : compatible avec les JDK 21+ (Spring Boot 3.4.3 impose 1.18.36, trop ancien) -->
+        <lombok.version>1.18.42</lombok.version>
     </properties>
 
     <dependencies>
