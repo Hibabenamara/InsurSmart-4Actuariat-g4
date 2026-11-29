@@ -3,6 +3,7 @@
   <component name="ProjectModuleManager">
     <modules>
       <module fileurl="file://$PROJECT_DIR$/.idea/InsurSmart-4Actuariat-g4.iml" filepath="$PROJECT_DIR$/.idea/InsurSmart-4Actuariat-g4.iml" />
+      <module fileurl="file://$PROJECT_DIR$/Backend/miscroservices/notification-service/notification-service.iml" filepath="$PROJECT_DIR$/Backend/miscroservices/notification-service/notification-service.iml" />
     </modules>
   </component>
 </project>
