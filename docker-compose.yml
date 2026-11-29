@@ -1,0 +1,160 @@
+# InsurSmart : tout l'environnement en une commande
+#   docker compose up --build -d
+#
+# Reseau prive insursmart-net : seuls la Gateway (8080), le tableau de bord Eureka (8761) et la console
+# RabbitMQ (15672) sont publies sur la machine. Les microservices et les bases restent prives
+# (pour les appeler directement en developpement : docker-compose.debug.yml, voir DOCKER.md).
+#
+# Aucun fichier de configuration des services n'est modifie : les valeurs propres a Docker
+# (hotes des bases, de RabbitMQ et d'Eureka, mots de passe) sont passees par variables d'environnement.
+# Mots de passe : valeurs par defaut ci-dessous, a surcharger dans un fichier .env (voir .env.example).
+
+name: insursmart
+
+x-spring-service: &spring-service
+  restart: on-failure
+  networks: [insursmart-net]
+
+# Eureka : passe en JSON pour garder la cle exacte "defaultZone" (une variable EUREKA_CLIENT_SERVICEURL_DEFAULTZONE
+# deviendrait "defaultzone" et serait ignoree)
+x-eureka: &eureka-json '{"eureka":{"client":{"service-url":{"defaultZone":"http://discovery:8761/eureka/"}},"instance":{"prefer-ip-address":true}}}'
+
+x-mysql: &mysql
+  image: mysql:8.0   # 8.4 plante (segfault) sous Docker Desktop sur certaines machines
+  restart: unless-stopped
+  networks: [insursmart-net]
+  environment:
+    MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-insursmart}
+  healthcheck:
+    test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+    interval: 5s
+    timeout: 5s
+    retries: 30
+    start_period: 20s
+
+services:
+
+  # ------------------------------------------------------------------ infrastructure
+
+  mysql-contract:
+    <<: *mysql
+    volumes: [mysql-contract-data:/var/lib/mysql]
+
+  mysql-claim:
+    <<: *mysql
+    volumes: [mysql-claim-data:/var/lib/mysql]
+
+  mysql-compensation:
+    <<: *mysql
+    volumes: [mysql-compensation-data:/var/lib/mysql]
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    restart: unless-stopped
+    networks: [insursmart-net]
+    environment:
+      # "guest" ne peut se connecter que depuis localhost : un compte dedie est necessaire entre conteneurs
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-insursmart}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-insursmart}
+    ports:
+      - "127.0.0.1:5672:5672"     # AMQP, pour lancer un service hors Docker
+      - "127.0.0.1:15672:15672"   # console de gestion
+    volumes: [rabbitmq-data:/var/lib/rabbitmq]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  # ------------------------------------------------------------------ Spring Cloud
+
+  discovery:
+    <<: *spring-service
+    build: ./Backend/discovery
+    image: insursmart/discovery
+    ports:
+      - "127.0.0.1:8761:8761"     # tableau de bord Eureka
+
+  gateway:
+    <<: *spring-service
+    build: ./Backend/gateway
+    image: insursmart/gateway
+    environment:
+      SPRING_APPLICATION_JSON: *eureka-json
+    ports:
+      - "8080:8086"               # point d'entree unique (la Gateway ecoute sur 8086 dans le conteneur)
+    depends_on: [discovery]
+
+  # ------------------------------------------------------------------ microservices
+
+  client-service:
+    <<: *spring-service
+    build: ./Backend/miscroservices/client-service
+    image: insursmart/client-service
+    environment:
+      SPRING_APPLICATION_JSON: *eureka-json
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-insursmart}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-insursmart}
+    depends_on:
+      discovery: { condition: service_started }
+      rabbitmq: { condition: service_healthy }
+
+  contract-service:
+    <<: *spring-service
+    build: ./Backend/miscroservices/contrat-service
+    image: insursmart/contract-service
+    environment:
+      SPRING_APPLICATION_JSON: *eureka-json
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-contract:3306/contract_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-insursmart}
+    depends_on:
+      discovery: { condition: service_started }
+      mysql-contract: { condition: service_healthy }
+
+  claim-service:
+    <<: *spring-service
+    build: ./Backend/miscroservices/claim-service
+    image: insursmart/claim-service
+    environment:
+      SPRING_APPLICATION_JSON: *eureka-json
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-claim:3306/claim_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-insursmart}
+    volumes: [claim-uploads:/app/uploads]   # pieces jointes des sinistres
+    depends_on:
+      discovery: { condition: service_started }
+      mysql-claim: { condition: service_healthy }
+
+  compensation-service:
+    <<: *spring-service
+    build: ./Backend/miscroservices/compensation-service
+    image: insursmart/compensation-service
+    environment:
+      SPRING_APPLICATION_JSON: *eureka-json
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-compensation:3306/compensation_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-insursmart}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-insursmart}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-insursmart}
+    depends_on:
+      discovery: { condition: service_started }
+      mysql-compensation: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+  # A ajouter quand ils existeront : notification-service (python:3.12-slim + uvicorn, mongodb),
+  # keycloak (quay.io/keycloak/keycloak + realm JSON), config-server, frontend (nginx).
+
+networks:
+  insursmart-net:
+    name: insursmart-net
+
+volumes:
+  mysql-contract-data:
+  mysql-claim-data:
+  mysql-compensation-data:
+  rabbitmq-data:
+  claim-uploads:
