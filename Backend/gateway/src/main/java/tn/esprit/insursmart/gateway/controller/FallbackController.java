@@ -15,4 +15,10 @@ public class FallbackController {
                 "message", "Service Contrat temporairement indisponible",
                 "degraded", true));
     }
+    @GetMapping("/fallback/client")
+    public ResponseEntity<Map<String, Object>> clientFallback() {
+        return ResponseEntity.ok(Map.of(
+                "message", "Service Client temporairement indisponible",
+                "degraded", true));
+    }
 }
