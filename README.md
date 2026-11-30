@@ -29,6 +29,7 @@
 **[Architecture](#-architecture)** ·
 **[Microservices](#-les-microservices)** ·
 **[Communications](#-communications)** ·
+**[Gateway & Circuit Breaker](#-api-gateway--circuit-breaker)** ·
 **[Démarrage](#-démarrage-rapide)** ·
 **[API](#-api)** ·
 **[Équipe](#-équipe)**
@@ -229,6 +230,44 @@ stateDiagram-v2
 ```
 
 </details>
+
+---
+
+## 🚪 API Gateway & Circuit Breaker
+
+Configuration dynamique via Eureka, routage par nom de service (`lb://CLAIM-SERVICE`) et Circuit Breaker Resilience4j avec fallback. Captures réalisées sur **claim-service**.
+
+### 1. Découverte dynamique (Eureka)
+
+Deux instances de `CLAIM-SERVICE` enregistrées (`localhost:8083` et `localhost:8087`), avec la Gateway sur le port **8086**.
+
+<div align="center">
+  <img src="Documentation/captures/01-eureka-deux-instances-claim-service.png" alt="Tableau de bord Eureka : deux instances CLAIM-SERVICE" width="100%">
+</div>
+
+### 2. Routage via l'API Gateway
+
+`GET http://localhost:8086/api/claims/hello` est routé vers le microservice par son nom Eureka, sans IP ni port en dur.
+
+<div align="center">
+  <img src="Documentation/captures/02-gateway-routage-claim-port-8083.png" alt="Routage Gateway vers claim-service port 8083" width="100%">
+</div>
+
+### 3. Load balancing
+
+Deux appels successifs au même endpoint Gateway : les requêtes sont réparties entre les instances **8083** et **8087**.
+
+| Instance 1 | Instance 2 |
+|:---:|:---:|
+| ![Load balancing port 8083](Documentation/captures/02-gateway-routage-claim-port-8083.png) | ![Load balancing port 8087](Documentation/captures/03-gateway-load-balancing-claim-port-8087.png) |
+
+### 4. Circuit Breaker et fallback
+
+Après arrêt des instances `claim-service`, la Gateway ouvre le circuit `claimCB` et renvoie le fallback JSON (`degraded: true`) au lieu d'une erreur brute.
+
+<div align="center">
+  <img src="Documentation/captures/04-circuit-breaker-fallback-claim.png" alt="Fallback Resilience4j lorsque claim-service est indisponible" width="100%">
+</div>
 
 ---
 
@@ -465,6 +504,7 @@ insursmart-<classe>-g<numero>/
 | 📕 [Dossier technique](Documentation/InsurSmart_Dossier_Technique.docx) | Conception complète : analyse, découpage, données, architecture, API, interactions, planning |
 | 📊 [Présentation](Documentation/Presentation/) | Support de la validation intermédiaire |
 | 🖼️ [Diagrammes](Documentation/Diagrams/) | Architecture, cas d'utilisation, domaine global et par service, classes, séquence, états |
+| 📸 [Captures Gateway / CB](Documentation/captures/) | Eureka (2 instances claim-service), routage `lb://`, load balancing, fallback Resilience4j |
 
 ---
 

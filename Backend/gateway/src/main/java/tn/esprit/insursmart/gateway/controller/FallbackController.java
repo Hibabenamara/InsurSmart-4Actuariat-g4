@@ -29,4 +29,11 @@ public class FallbackController {
                 "message", "Service Sinistre temporairement indisponible",
                 "degraded", true));
     }
+
+    @RequestMapping("/fallback/compensation")
+    public ResponseEntity<Map<String, Object>> compensationFallback() {
+        return ResponseEntity.ok(Map.of(
+                "message", "Service de compensation temporairement indisponible",
+                "degraded", true));
+    }
 }
