@@ -48,6 +48,24 @@ services:
     <<: *mysql
     volumes: [mysql-compensation-data:/var/lib/mysql]
 
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    restart: unless-stopped
+    networks: [insursmart-net]
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      KC_HTTP_PORT: "8180"
+      KC_HOSTNAME: localhost
+      KC_HOSTNAME_PORT: "8180"
+      KC_HOSTNAME_STRICT: "false"
+      KC_HTTP_ENABLED: "true"
+    ports:
+      - "8180:8180"
+    volumes:
+      - ./Backend/keycloak/realm-insursmart.json:/opt/keycloak/data/import/realm-insursmart.json:ro
+
   rabbitmq:
     image: rabbitmq:3.13-management
     restart: unless-stopped
@@ -57,8 +75,8 @@ services:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-insursmart}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-insursmart}
     ports:
-      - "127.0.0.1:5672:5672"     # AMQP, pour lancer un service hors Docker
-      - "127.0.0.1:15672:15672"   # console de gestion
+      - "127.0.0.1:5673:5672"     # AMQP (5673 sur la machine pour eviter tout conflit)
+      - "127.0.0.1:15673:15672"   # console de gestion
     volumes: [rabbitmq-data:/var/lib/rabbitmq]
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
@@ -68,6 +86,17 @@ services:
       start_period: 20s
 
   # ------------------------------------------------------------------ Spring Cloud
+
+  config-server:
+    <<: *spring-service
+    build: ./Backend/config-server
+    image: insursmart/config-server
+    environment:
+      CONFIG_REPO_DIR: /config-repo
+    ports:
+      - "127.0.0.1:8888:8888"
+    volumes:
+      - ./config-repo:/config-repo:ro
 
   discovery:
     <<: *spring-service
@@ -83,7 +112,7 @@ services:
     environment:
       SPRING_APPLICATION_JSON: *eureka-json
     ports:
-      - "8080:8086"               # point d'entree unique (la Gateway ecoute sur 8086 dans le conteneur)
+      - "8086:8086"               # point d'entree unique (8080 occupe sur la machine)
     depends_on: [discovery]
 
   # ------------------------------------------------------------------ microservices
@@ -120,13 +149,23 @@ services:
     image: insursmart/claim-service
     environment:
       SPRING_APPLICATION_JSON: *eureka-json
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_CONFIG_IMPORT: optional:configserver:http://config-server:8888
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql-claim:3306/claim_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-insursmart}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-insursmart}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-insursmart}
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/insursmart
+      INSURSMART_SECURITY_JWK_SET_URI: http://keycloak:8180/realms/insursmart/protocol/openid-connect/certs
     volumes: [claim-uploads:/app/uploads]   # pieces jointes des sinistres
     depends_on:
       discovery: { condition: service_started }
+      config-server: { condition: service_started }
       mysql-claim: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      keycloak: { condition: service_started }
 
   compensation-service:
     <<: *spring-service
@@ -145,8 +184,15 @@ services:
       mysql-compensation: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
 
-  # A ajouter quand ils existeront : notification-service (python:3.12-slim + uvicorn, mongodb),
-  # keycloak (quay.io/keycloak/keycloak + realm JSON), config-server, frontend (nginx).
+  frontend:
+    <<: *spring-service
+    build: ./Frontend
+    image: insursmart/frontend
+    ports:
+      - "4200:80"
+    depends_on: [gateway, keycloak]
+
+  # A ajouter quand il existera : notification-service (python:3.12-slim + uvicorn, mongodb).
 
 networks:
   insursmart-net:

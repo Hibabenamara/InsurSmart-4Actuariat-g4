@@ -1,12 +1,16 @@
 package tn.esprit.insursmart.claimservice.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import tn.esprit.insursmart.claimservice.dto.*;
 import tn.esprit.insursmart.claimservice.entity.*;
 import tn.esprit.insursmart.claimservice.exception.*;
+import tn.esprit.insursmart.claimservice.messaging.ClaimEventPayload;
+import tn.esprit.insursmart.claimservice.messaging.MessagingNames;
+import tn.esprit.insursmart.claimservice.messaging.OutboundEvent;
 import tn.esprit.insursmart.claimservice.repository.ClaimRepository;
 import tn.esprit.insursmart.claimservice.repository.ClaimStatusHistoryRepository;
 
@@ -20,6 +24,7 @@ public class ClaimService {
     private final ClaimStatusHistoryRepository historyRepository;
     private final ContractEligibilityService eligibilityService;
     private final FileStorageService storageService;
+    private final ApplicationEventPublisher events;
 
     // ---------------------------------------------------------------- declaration
     @Transactional
@@ -43,7 +48,9 @@ public class ClaimService {
                 .estimatedDamage(req.estimatedDamage())
                 .build();
         addHistory(claim, null, ClaimStatus.PENDING, userId, "Sinistre declare");
-        return ClaimResponse.from(claimRepository.save(claim));
+        Claim saved = claimRepository.save(claim);
+        publish(MessagingNames.CLAIM_CREATED, saved);
+        return ClaimResponse.from(saved);
     }
 
     // ---------------------------------------------------------------- consultation
@@ -124,8 +131,24 @@ public class ClaimService {
         claim.setDecisionReason(req.reason());
         changeStatus(claim, req.decision(), agentId,
                 req.reason() == null || req.reason().isBlank() ? "Sinistre accepte" : req.reason());
-        // TODO S7 : publier claim.approved / claim.rejected sur RabbitMQ (exchange insursmart.events)
+        publish(req.decision() == ClaimStatus.APPROVED
+                ? MessagingNames.CLAIM_APPROVED
+                : MessagingNames.CLAIM_REJECTED, claim);
         return ClaimResponse.from(claim);
+    }
+
+    /** Appele par le consommateur compensation.paid. Un second message ne change rien. */
+    @Transactional
+    public void markPaid(Long id) {
+        Claim claim = findOrThrow(id);
+        if (claim.getStatus() == ClaimStatus.PAID) {
+            return;
+        }
+        if (claim.getStatus() != ClaimStatus.APPROVED) {
+            throw new InvalidStatusTransitionException(
+                    "Seul un sinistre APPROVED peut passer a PAID (statut actuel : " + claim.getStatus() + ")");
+        }
+        changeStatus(claim, ClaimStatus.PAID, "compensation-service", "Indemnisation payee");
     }
 
     // ---------------------------------------------------------------- helpers
@@ -160,5 +183,11 @@ public class ClaimService {
         if (!isStaff(role) && !claim.getUserId().equals(userId)) {
             throw new ForbiddenOperationException("Ce sinistre ne vous appartient pas");
         }
+    }
+
+    private void publish(String routingKey, Claim claim) {
+        events.publishEvent(new OutboundEvent(routingKey, new ClaimEventPayload(
+                claim.getId(), claim.getUserId(), claim.getContractId(),
+                claim.getEstimatedDamage(), claim.getStatus().name())));
     }
 }
