@@ -1,0 +1,78 @@
+{
+  "realm": "insursmart",
+  "enabled": true,
+  "displayName": "InsurSmart",
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "accessTokenLifespan": 1800,
+  "roles": {
+    "realm": [
+      { "name": "CLIENT", "description": "Assure" },
+      { "name": "AGENT", "description": "Gestionnaire de sinistres" },
+      { "name": "ADMIN", "description": "Administrateur" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "insursmart-web",
+      "name": "Frontend Angular",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "implicitFlowEnabled": false,
+      "redirectUris": ["http://localhost:4200/*", "http://localhost:8086/*"],
+      "webOrigins": ["http://localhost:4200", "http://localhost:8086", "+"],
+      "defaultClientScopes": ["web-origins", "acr", "profile", "roles", "email", "basic"],
+      "optionalClientScopes": ["address", "phone", "offline_access"],
+      "attributes": { "pkce.code.challenge.method": "S256" }
+    },
+    {
+      "clientId": "claim-service",
+      "name": "Claim service (Postman)",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "claim-secret",
+      "protocol": "openid-connect",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": ["web-origins", "acr", "profile", "roles", "email", "basic"],
+      "optionalClientScopes": ["address", "phone", "offline_access"]
+    }
+  ],
+  "users": [
+    {
+      "username": "client1",
+      "enabled": true,
+      "email": "client1@insursmart.test",
+      "firstName": "Client",
+      "lastName": "Un",
+      "emailVerified": true,
+      "realmRoles": ["CLIENT"],
+      "credentials": [{ "type": "password", "value": "client1", "temporary": false }]
+    },
+    {
+      "username": "agent1",
+      "enabled": true,
+      "email": "agent1@insursmart.test",
+      "firstName": "Agent",
+      "lastName": "Un",
+      "emailVerified": true,
+      "realmRoles": ["AGENT"],
+      "credentials": [{ "type": "password", "value": "agent1", "temporary": false }]
+    },
+    {
+      "username": "admin1",
+      "enabled": true,
+      "email": "admin1@insursmart.test",
+      "firstName": "Admin",
+      "lastName": "Un",
+      "emailVerified": true,
+      "realmRoles": ["ADMIN"],
+      "credentials": [{ "type": "password", "value": "admin1", "temporary": false }]
+    }
+  ]
+}
