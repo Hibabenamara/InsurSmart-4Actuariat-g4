@@ -1,244 +1,268 @@
 <div class="shell">
-  <header class="topbar">
-    <div class="brand">
-      <div class="logo">IS</div>
-      <div>
-        <h1>InsurSmart · Sinistres (claim-service)</h1>
-        <div class="config-banner">
-          <span>Config Server / Hello :</span>
-          <code>{{ helloMessage() }}</code>
-          <button type="button" class="btn-link" (click)="loadHello()">Rafraichir</button>
+    <header class="topbar">
+        <div class="brand">
+            <div class="logo">IS</div>
+            <div>
+                <h1>
+                    {{ activeTab() === 'clients' ? 'InsurSmart · Clients (client-service)' : 'InsurSmart · Sinistres (claim-service)' }}
+                </h1>
+                @if (activeTab() === 'claims') {
+                    <div class="config-banner">
+                        <span>Config Server / Hello :</span>
+                        <code>{{ helloMessage() }}</code>
+                        <button type="button" class="btn-link" (click)="loadHello()">Rafraichir</button>
+                    </div>
+                }
+            </div>
         </div>
-      </div>
-    </div>
 
-    <div class="controls">
-      <label class="target-select">
-        <span>Cible API</span>
-        <select [ngModel]="apiTarget()" (ngModelChange)="onApiTargetChange($event)">
-          <option value="">Proxy Gateway (/api)</option>
-          <option value="http://localhost:8086">Gateway (:8086)</option>
-          <option value="http://localhost:8083">Direct claim-service (:8083)</option>
-        </select>
-      </label>
-
-      @if (auth.isAuthenticated() && auth.user(); as u) {
-        <div class="user-chip">
-          <div>
-            <strong>{{ u.username }}</strong>
-            <span class="role-pill">{{ u.primaryRole }}</span>
-          </div>
-          <small>sub: {{ u.sub | slice:0:8 }}…</small>
-        </div>
-        <button type="button" class="btn btn-secondary" (click)="logout()">Deconnexion</button>
-      } @else {
-        <button type="button" class="btn btn-primary" (click)="loginPkce()">
-          Connexion Keycloak (PKCE)
-        </button>
-      }
-    </div>
-  </header>
-
-  @if (errorMsg()) {
-    <div class="alert alert-error">{{ errorMsg() }}</div>
-  }
-  @if (infoMsg()) {
-    <div class="alert alert-info">{{ infoMsg() }}</div>
-  }
-
-  @if (!auth.isAuthenticated()) {
-    <section class="card auth-card">
-      <h2>Authentification Keycloak (realm <code>insursmart</code>)</h2>
-      <p>
-        Connectez-vous via le portail Keycloak (<code>Authorization Code + PKCE S256</code>) ou utilisez un des comptes de test du realm :
-      </p>
-      <div class="quick-actions">
-        <button type="button" class="btn btn-primary" (click)="loginPkce()">
-          Ouvrir la page de login Keycloak
-        </button>
-        <button type="button" class="btn btn-secondary" (click)="loginQuick('client1', 'client1')">
-          Test rapide CLIENT (client1)
-        </button>
-        <button type="button" class="btn btn-secondary" (click)="loginQuick('agent1', 'agent1')">
-          Test rapide AGENT (agent1)
-        </button>
-        <button type="button" class="btn btn-secondary" (click)="loginQuick('admin1', 'admin1')">
-          Test rapide ADMIN (admin1)
-        </button>
-      </div>
-      <div class="manual-login">
-        <input type="text" [(ngModel)]="loginUsername" placeholder="Utilisateur" />
-        <input type="password" [(ngModel)]="loginPassword" placeholder="Mot de passe" />
-        <button type="button" class="btn btn-secondary" (click)="loginQuick()">Connexion directe</button>
-      </div>
-    </section>
-  } @else {
-    <main class="grid">
-      <div class="col-left">
-        <section class="card">
-          <h2>Declarer un sinistre</h2>
-          <form (ngSubmit)="submitClaim()" class="form-grid">
-            <label>
-              ID Contrat
-              <input type="number" name="contractId" [(ngModel)]="newClaim.contractId" required min="1" />
-            </label>
-            <label>
-              Date du sinistre
-              <input type="date" name="incidentDate" [(ngModel)]="newClaim.incidentDate" required />
-            </label>
-            <label>
-              Lieu
-              <input type="text" name="incidentLocation" [(ngModel)]="newClaim.incidentLocation" placeholder="Tunis" />
-            </label>
-            <label>
-              Dommage estime (DT)
-              <input type="number" name="estimatedDamage" [(ngModel)]="newClaim.estimatedDamage" required min="1" step="0.01" />
-            </label>
-            <label class="full">
-              Description
-              <textarea name="description" [(ngModel)]="newClaim.description" rows="2" required
-                        placeholder="Ex: Collision a faible vitesse, pare-choc avant endommage"></textarea>
-            </label>
-            <div class="full">
-              <button type="submit" class="btn btn-primary" [disabled]="loading()">
-                {{ loading() ? 'Envoi...' : 'Declarer le sinistre' }}
-              </button>
-            </div>
-          </form>
-        </section>
-
-        <section class="card">
-          <div class="section-head">
-            <h2>Sinistres ({{ claims().length }})</h2>
-            <button type="button" class="btn btn-secondary" (click)="loadClaims()">Actualiser</button>
-          </div>
-          @if (claims().length === 0) {
-            <p class="muted">Aucun sinistre trouve pour cet utilisateur.</p>
-          } @else {
-            <div class="claim-list">
-              @for (c of claims(); track c.id) {
-                <button type="button"
-                        class="claim-item"
-                        [class.selected]="selectedClaim()?.id === c.id"
-                        (click)="selectClaim(c)">
-                  <div class="claim-item-top">
-                    <strong>#{{ c.id }} · Contrat {{ c.contractId }}</strong>
-                    <span class="badge" [ngClass]="statusClass(c.status)">{{ c.status }}</span>
-                  </div>
-                  <p>{{ c.description }}</p>
-                  <small>{{ c.incidentDate }} · {{ c.estimatedDamage }} DT</small>
-                </button>
-              }
-            </div>
-          }
-        </section>
-      </div>
-
-      <div class="col-right">
-        @if (selectedClaim(); as claim) {
-          <section class="card">
-            <div class="section-head">
-              <h2>Dossier #{{ claim.id }}</h2>
-              <span class="badge" [ngClass]="statusClass(claim.status)">{{ claim.status }}</span>
-            </div>
-            <div class="meta-grid">
-              <div><span>Contrat</span><strong>#{{ claim.contractId }}</strong></div>
-              <div><span>Date incident</span><strong>{{ claim.incidentDate }}</strong></div>
-              <div><span>Lieu</span><strong>{{ claim.incidentLocation || '-' }}</strong></div>
-              <div><span>Estimation</span><strong>{{ claim.estimatedDamage }} DT</strong></div>
-              <div><span>Client (sub)</span><code>{{ claim.userId }}</code></div>
-              <div><span>Motif decision</span><strong>{{ claim.decisionReason || '-' }}</strong></div>
-            </div>
-
-            @if (auth.isStaff()) {
-              <div class="agent-box">
-                <h3>Actions Agent / Admin</h3>
-                @if (claim.status === 'PENDING') {
-                  <div class="inline-row">
-                    <input type="text" [(ngModel)]="reviewComment" placeholder="Commentaire de prise en charge" />
-                    <button type="button" class="btn btn-primary" (click)="takeUnderReview()">
-                      Passer en UNDER_REVIEW
-                    </button>
-                  </div>
-                }
-                @if (claim.status === 'UNDER_REVIEW') {
-                  <div class="inline-row">
-                    <input type="text" [(ngModel)]="decisionReason" placeholder="Motif (obligatoire si rejet)" />
-                    <button type="button" class="btn btn-success" (click)="decideClaim('APPROVED')">
-                      Approuver (APPROVED)
-                    </button>
-                    <button type="button" class="btn btn-danger" (click)="decideClaim('REJECTED')">
-                      Rejeter (REJECTED)
-                    </button>
-                  </div>
-                }
-                @if (claim.status !== 'PENDING' && claim.status !== 'UNDER_REVIEW') {
-                  <p class="muted">Statut final ou en attente de paiement : {{ claim.status }}.</p>
-                }
-              </div>
+        <div class="controls">
+            @if (activeTab() === 'claims') {
+                <label class="target-select">
+                    <span>Cible API</span>
+                    <select [ngModel]="apiTarget()" (ngModelChange)="onApiTargetChange($event)">
+                        <option value="">Proxy Gateway (/api)</option>
+                        <option value="http://localhost:8086">Gateway (:8086)</option>
+                        <option value="http://localhost:8083">Direct claim-service (:8083)</option>
+                    </select>
+                </label>
             }
 
-            <div class="sub-block">
-              <h3>Pieces jointes ({{ claim.documents.length }})</h3>
-              @if (claim.status !== 'REJECTED' && claim.status !== 'PAID') {
-                <div class="inline-row">
-                  <input type="file" (change)="onFileSelected($event)" />
-                  <button type="button" class="btn btn-secondary" [disabled]="!selectedFile" (click)="uploadFile()">
-                    Envoyer la piece
-                  </button>
+            @if (auth.isAuthenticated() && auth.user(); as u) {
+                <div class="user-chip">
+                    <div>
+                        <strong>{{ u.username }}</strong>
+                        <span class="role-pill">{{ u.primaryRole }}</span>
+                    </div>
+                    <small>sub: {{ u.sub | slice:0:8 }}…</small>
                 </div>
-              }
-              @if (claim.documents.length > 0) {
-                <ul class="doc-list">
-                  @for (d of claim.documents; track d.id) {
-                    <li><strong>{{ d.fileName }}</strong> <small>({{ d.uploadedAt | date:'short' }})</small></li>
-                  }
-                </ul>
-              } @else {
-                <p class="muted">Aucune piece jointe.</p>
-              }
-            </div>
+                <button type="button" class="btn btn-secondary" (click)="logout()">Deconnexion</button>
+            } @else {
+                <button type="button" class="btn btn-primary" (click)="loginPkce()">
+                    Connexion Keycloak (PKCE)
+                </button>
+            }
+        </div>
+    </header>
 
-            <div class="sub-block">
-              <h3>Historique des statuts</h3>
-              <ul class="timeline">
-                @for (h of history(); track h.id) {
-                  <li>
-                    <span class="timeline-status">{{ h.oldStatus || 'NEW' }} → {{ h.newStatus }}</span>
-                    <span class="timeline-comment">{{ h.comment }}</span>
-                    <small>{{ h.changedBy }} · {{ h.changedAt | date:'short' }}</small>
-                  </li>
-                }
-              </ul>
-            </div>
-          </section>
+    @if (errorMsg()) {
+        <div class="alert alert-error">{{ errorMsg() }}</div>
+    }
+    @if (infoMsg()) {
+        <div class="alert alert-info">{{ infoMsg() }}</div>
+    }
 
-          <section class="card">
-            <div class="section-head">
-              <h2>Evenements RabbitMQ (<code>insursmart.events</code>)</h2>
-              <a href="http://localhost:15673" target="_blank" rel="noreferrer" class="btn-link">
-                Console RabbitMQ (:15673)
-              </a>
+    @if (!auth.isAuthenticated()) {
+        <section class="card auth-card">
+            <h2>Authentification Keycloak (realm <code>insursmart</code>)</h2>
+            <p>
+                Connectez-vous via le portail Keycloak (<code>Authorization Code + PKCE S256</code>) ou utilisez un des comptes de test du realm :
+            </p>
+            <div class="quick-actions">
+                <button type="button" class="btn btn-primary" (click)="loginPkce()">
+                    Ouvrir la page de login Keycloak
+                </button>
+                <button type="button" class="btn btn-secondary" (click)="loginQuick('client1', 'client1')">
+                    Test rapide CLIENT (client1)
+                </button>
+                <button type="button" class="btn btn-secondary" (click)="loginQuick('agent1', 'agent1')">
+                    Test rapide AGENT (agent1)
+                </button>
+                <button type="button" class="btn btn-secondary" (click)="loginQuick('admin1', 'admin1')">
+                    Test rapide ADMIN (admin1)
+                </button>
             </div>
-            <div class="rabbit-list">
-              @for (evt of rabbitSteps(); track evt.key) {
-                <div class="rabbit-item" [class.active]="evt.active">
-                  <div>
-                    <span class="dir-tag">{{ evt.direction }}</span>
-                    <code>{{ evt.key }}</code>
-                  </div>
-                  <small>{{ evt.queueOrExchange }}</small>
-                  <p>{{ evt.description }}</p>
-                </div>
-              }
+            <div class="manual-login">
+                <input type="text" [(ngModel)]="loginUsername" placeholder="Utilisateur" />
+                <input type="password" [(ngModel)]="loginPassword" placeholder="Mot de passe" />
+                <button type="button" class="btn btn-secondary" (click)="loginQuick()">Connexion directe</button>
             </div>
-          </section>
+        </section>
+    } @else {
+        <!-- Barre de navigation entre les microservices -->
+        <div class="inline-row" style="margin-bottom: 1rem;">
+            <button type="button" class="btn"
+                    [ngClass]="activeTab() === 'clients' ? 'btn-primary' : 'btn-secondary'"
+                    (click)="activeTab.set('clients')">
+                Clients (client-service)
+            </button>
+            <button type="button" class="btn"
+                    [ngClass]="activeTab() === 'claims' ? 'btn-primary' : 'btn-secondary'"
+                    (click)="activeTab.set('claims')">
+                Sinistres (claim-service)
+            </button>
+        </div>
+
+        @if (activeTab() === 'clients') {
+            <app-client-panel />
         } @else {
-          <section class="card">
-            <p class="muted">Selectionnez ou declarez un sinistre pour voir son dossier et le suivi RabbitMQ.</p>
-          </section>
+            <main class="grid">
+                <div class="col-left">
+                    <section class="card">
+                        <h2>Declarer un sinistre</h2>
+                        <form (ngSubmit)="submitClaim()" class="form-grid">
+                            <label>
+                                ID Contrat
+                                <input type="number" name="contractId" [(ngModel)]="newClaim.contractId" required min="1" />
+                            </label>
+                            <label>
+                                Date du sinistre
+                                <input type="date" name="incidentDate" [(ngModel)]="newClaim.incidentDate" required />
+                            </label>
+                            <label>
+                                Lieu
+                                <input type="text" name="incidentLocation" [(ngModel)]="newClaim.incidentLocation" placeholder="Tunis" />
+                            </label>
+                            <label>
+                                Dommage estime (DT)
+                                <input type="number" name="estimatedDamage" [(ngModel)]="newClaim.estimatedDamage" required min="1" step="0.01" />
+                            </label>
+                            <label class="full">
+                                Description
+                                <textarea name="description" [(ngModel)]="newClaim.description" rows="2" required
+                                          placeholder="Ex: Collision a faible vitesse, pare-choc avant endommage"></textarea>
+                            </label>
+                            <div class="full">
+                                <button type="submit" class="btn btn-primary" [disabled]="loading()">
+                                    {{ loading() ? 'Envoi...' : 'Declarer le sinistre' }}
+                                </button>
+                            </div>
+                        </form>
+                    </section>
+
+                    <section class="card">
+                        <div class="section-head">
+                            <h2>Sinistres ({{ claims().length }})</h2>
+                            <button type="button" class="btn btn-secondary" (click)="loadClaims()">Actualiser</button>
+                        </div>
+                        @if (claims().length === 0) {
+                            <p class="muted">Aucun sinistre trouve pour cet utilisateur.</p>
+                        } @else {
+                            <div class="claim-list">
+                                @for (c of claims(); track c.id) {
+                                    <button type="button"
+                                            class="claim-item"
+                                            [class.selected]="selectedClaim()?.id === c.id"
+                                            (click)="selectClaim(c)">
+                                        <div class="claim-item-top">
+                                            <strong>#{{ c.id }} · Contrat {{ c.contractId }}</strong>
+                                            <span class="badge" [ngClass]="statusClass(c.status)">{{ c.status }}</span>
+                                        </div>
+                                        <p>{{ c.description }}</p>
+                                        <small>{{ c.incidentDate }} · {{ c.estimatedDamage }} DT</small>
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </section>
+                </div>
+
+                <div class="col-right">
+                    @if (selectedClaim(); as claim) {
+                        <section class="card">
+                            <div class="section-head">
+                                <h2>Dossier #{{ claim.id }}</h2>
+                                <span class="badge" [ngClass]="statusClass(claim.status)">{{ claim.status }}</span>
+                            </div>
+                            <div class="meta-grid">
+                                <div><span>Contrat</span><strong>#{{ claim.contractId }}</strong></div>
+                                <div><span>Date incident</span><strong>{{ claim.incidentDate }}</strong></div>
+                                <div><span>Lieu</span><strong>{{ claim.incidentLocation || '-' }}</strong></div>
+                                <div><span>Estimation</span><strong>{{ claim.estimatedDamage }} DT</strong></div>
+                                <div><span>Client (sub)</span><code>{{ claim.userId }}</code></div>
+                                <div><span>Motif decision</span><strong>{{ claim.decisionReason || '-' }}</strong></div>
+                            </div>
+
+                            @if (auth.isStaff()) {
+                                <div class="agent-box">
+                                    <h3>Actions Agent / Admin</h3>
+                                    @if (claim.status === 'PENDING') {
+                                        <div class="inline-row">
+                                            <input type="text" [(ngModel)]="reviewComment" placeholder="Commentaire de prise en charge" />
+                                            <button type="button" class="btn btn-primary" (click)="takeUnderReview()">
+                                                Passer en UNDER_REVIEW
+                                            </button>
+                                        </div>
+                                    }
+                                    @if (claim.status === 'UNDER_REVIEW') {
+                                        <div class="inline-row">
+                                            <input type="text" [(ngModel)]="decisionReason" placeholder="Motif (obligatoire si rejet)" />
+                                            <button type="button" class="btn btn-success" (click)="decideClaim('APPROVED')">
+                                                Approuver (APPROVED)
+                                            </button>
+                                            <button type="button" class="btn btn-danger" (click)="decideClaim('REJECTED')">
+                                                Rejeter (REJECTED)
+                                            </button>
+                                        </div>
+                                    }
+                                    @if (claim.status !== 'PENDING' && claim.status !== 'UNDER_REVIEW') {
+                                        <p class="muted">Statut final ou en attente de paiement : {{ claim.status }}.</p>
+                                    }
+                                </div>
+                            }
+
+                            <div class="sub-block">
+                                <h3>Pieces jointes ({{ claim.documents.length }})</h3>
+                                @if (claim.status !== 'REJECTED' && claim.status !== 'PAID') {
+                                    <div class="inline-row">
+                                        <input type="file" (change)="onFileSelected($event)" />
+                                        <button type="button" class="btn btn-secondary" [disabled]="!selectedFile" (click)="uploadFile()">
+                                            Envoyer la piece
+                                        </button>
+                                    </div>
+                                }
+                                @if (claim.documents.length > 0) {
+                                    <ul class="doc-list">
+                                        @for (d of claim.documents; track d.id) {
+                                            <li><strong>{{ d.fileName }}</strong> <small>({{ d.uploadedAt | date:'short' }})</small></li>
+                                        }
+                                    </ul>
+                                } @else {
+                                    <p class="muted">Aucune piece jointe.</p>
+                                }
+                            </div>
+
+                            <div class="sub-block">
+                                <h3>Historique des statuts</h3>
+                                <ul class="timeline">
+                                    @for (h of history(); track h.id) {
+                                        <li>
+                                            <span class="timeline-status">{{ h.oldStatus || 'NEW' }} → {{ h.newStatus }}</span>
+                                            <span class="timeline-comment">{{ h.comment }}</span>
+                                            <small>{{ h.changedBy }} · {{ h.changedAt | date:'short' }}</small>
+                                        </li>
+                                    }
+                                </ul>
+                            </div>
+                        </section>
+
+                        <section class="card">
+                            <div class="section-head">
+                                <h2>Evenements RabbitMQ (<code>insursmart.events</code>)</h2>
+                                <a href="http://localhost:15673" target="_blank" rel="noreferrer" class="btn-link">
+                                    Console RabbitMQ (:15673)
+                                </a>
+                            </div>
+                            <div class="rabbit-list">
+                                @for (evt of rabbitSteps(); track evt.key) {
+                                    <div class="rabbit-item" [class.active]="evt.active">
+                                        <div>
+                                            <span class="dir-tag">{{ evt.direction }}</span>
+                                            <code>{{ evt.key }}</code>
+                                        </div>
+                                        <small>{{ evt.queueOrExchange }}</small>
+                                        <p>{{ evt.description }}</p>
+                                    </div>
+                                }
+                            </div>
+                        </section>
+                    } @else {
+                        <section class="card">
+                            <p class="muted">Selectionnez ou declarez un sinistre pour voir son dossier et le suivi RabbitMQ.</p>
+                        </section>
+                    }
+                </div>
+            </main>
         }
-      </div>
-    </main>
-  }
+    }
 </div>

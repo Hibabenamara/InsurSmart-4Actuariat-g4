@@ -1,0 +1,187 @@
+<div class="config-banner" style="margin-bottom: 1rem;">
+    <span>client-service :</span>
+    <code>{{ helloMessage() }}</code>
+    <select [ngModel]="apiTarget()" (ngModelChange)="onApiTargetChange($event)">
+        <option value="">Proxy Gateway (/api)</option>
+        <option value="http://localhost:8086">Gateway (:8086)</option>
+        <option value="http://localhost:8081">Direct client-service (:8081)</option>
+    </select>
+    <button type="button" class="btn-link" (click)="loadHello()">Tester</button>
+</div>
+
+@if (errorMsg()) {
+    <div class="alert alert-error">{{ errorMsg() }}</div>
+}
+@if (infoMsg()) {
+    <div class="alert alert-info">{{ infoMsg() }}</div>
+}
+
+<main class="grid">
+    <div class="col-left">
+        <section class="card">
+            <div class="section-head">
+                <h2>{{ isEditing ? 'Modifier le client' : 'Enregistrer un profil client' }}</h2>
+                @if (auth.isStaff()) {
+                    <button type="button" class="btn btn-secondary" (click)="startCreate()">+ Nouveau</button>
+                }
+            </div>
+
+            <form (ngSubmit)="saveClient()" class="form-grid">
+                <label class="full">
+                    Keycloak User ID (sub)
+                    <input type="text" name="keycloakUserId" [(ngModel)]="formModel.keycloakUserId"
+                           [readonly]="!auth.isStaff()" required placeholder="UUID Keycloak" />
+                </label>
+                <label>
+                    Prenom
+                    <input type="text" name="firstName" [(ngModel)]="formModel.firstName" required />
+                </label>
+                <label>
+                    Nom
+                    <input type="text" name="lastName" [(ngModel)]="formModel.lastName" required />
+                </label>
+                <label>
+                    Email
+                    <input type="email" name="email" [(ngModel)]="formModel.email" required />
+                </label>
+                <label>
+                    Telephone
+                    <input type="text" name="phone" [(ngModel)]="formModel.phone" placeholder="+216 ..." />
+                </label>
+                <label>
+                    Date de naissance
+                    <input type="date" name="birthDate" [(ngModel)]="formModel.birthDate" />
+                </label>
+
+                @if (formModel.address) {
+                    <label>
+                        Rue
+                        <input type="text" name="street" [(ngModel)]="formModel.address.street" />
+                    </label>
+                    <label>
+                        Ville
+                        <input type="text" name="city" [(ngModel)]="formModel.address.city" />
+                    </label>
+                    <label>
+                        Code postal
+                        <input type="text" name="postalCode" [(ngModel)]="formModel.address.postalCode" />
+                    </label>
+                    <label>
+                        Pays
+                        <input type="text" name="country" [(ngModel)]="formModel.address.country" />
+                    </label>
+                }
+
+                @if (formModel.preferences) {
+                    <label>
+                        Canal notification
+                        <select name="notificationChannel" [(ngModel)]="formModel.preferences.notificationChannel">
+                            <option value="EMAIL">EMAIL</option>
+                            <option value="IN_APP">IN_APP</option>
+                        </select>
+                    </label>
+                    <label>
+                        Langue
+                        <select name="language" [(ngModel)]="formModel.preferences.language">
+                            <option value="fr">Francais (fr)</option>
+                            <option value="en">English (en)</option>
+                            <option value="ar">Arabe (ar)</option>
+                        </select>
+                    </label>
+                }
+
+                <div class="full inline-row">
+                    <button type="submit" class="btn btn-primary" [disabled]="loading()">
+                        {{ loading() ? 'Enregistrement...' : (isEditing ? 'Mettre a jour' : 'Creer le profil') }}
+                    </button>
+                    @if (isEditing) {
+                        <button type="button" class="btn btn-secondary" (click)="isEditing = false">Annuler</button>
+                    }
+                </div>
+            </form>
+        </section>
+
+        @if (auth.isStaff()) {
+            <section class="card">
+                <div class="section-head">
+                    <h2>Liste des clients ({{ clients().length }})</h2>
+                    <button type="button" class="btn btn-secondary" (click)="loadDataForRole()">Actualiser</button>
+                </div>
+
+                <div class="inline-row" style="margin-bottom: 0.75rem;">
+                    <input type="text" [(ngModel)]="searchQuery" placeholder="Rechercher nom, email..." (keyup.enter)="searchClients()" />
+                    <button type="button" class="btn btn-secondary" (click)="searchClients()">Chercher</button>
+                </div>
+
+                @if (clients().length === 0) {
+                    <p class="muted">Aucun client enregistre.</p>
+                } @else {
+                    <div class="claim-list">
+                        @for (c of clients(); track c.id) {
+                            <button type="button"
+                                    class="claim-item"
+                                    [class.selected]="selectedClient()?.id === c.id"
+                                    (click)="selectClient(c)">
+                                <div class="claim-item-top">
+                                    <strong>#{{ c.id }} · {{ c.firstName }} {{ c.lastName }}</strong>
+                                    <span class="badge" [ngClass]="c.status === 'ACTIVE' ? 'badge-approved' : 'badge-rejected'">
+                    {{ c.status }}
+                  </span>
+                                </div>
+                                <p>{{ c.email }}</p>
+                                <small>{{ c.address?.city || '-' }} · {{ c.phone || 'Sans tel' }}</small>
+                            </button>
+                        }
+                    </div>
+                }
+            </section>
+        }
+    </div>
+
+    <div class="col-right">
+        @if (selectedClient(); as client) {
+            <section class="card">
+                <div class="section-head">
+                    <h2>Fiche Client #{{ client.id }}</h2>
+                    <span class="badge" [ngClass]="client.status === 'ACTIVE' ? 'badge-approved' : 'badge-rejected'">
+            {{ client.status }}
+          </span>
+                </div>
+
+                <div class="meta-grid">
+                    <div><span>Nom complet</span><strong>{{ client.firstName }} {{ client.lastName }}</strong></div>
+                    <div><span>Email</span><strong>{{ client.email }}</strong></div>
+                    <div><span>Telephone</span><strong>{{ client.phone || '-' }}</strong></div>
+                    <div><span>Naissance</span><strong>{{ client.birthDate || '-' }}</strong></div>
+                    <div><span>Keycloak sub</span><code>{{ client.keycloakUserId }}</code></div>
+                    <div><span>Cree le</span><strong>{{ client.createdAt | date:'short' }}</strong></div>
+                    <div>
+                        <span>Adresse</span>
+                        <strong>{{ client.address?.street || '' }} {{ client.address?.city || '-' }} {{ client.address?.postalCode || '' }}</strong>
+                    </div>
+                    <div>
+                        <span>Preferences</span>
+                        <strong>{{ client.preferences?.notificationChannel || 'EMAIL' }} ({{ client.preferences?.language || 'fr' }})</strong>
+                    </div>
+                </div>
+
+                <div class="agent-box">
+                    <h3>Actions sur la fiche</h3>
+                    <div class="inline-row">
+                        <button type="button" class="btn btn-primary" (click)="startEdit(client)">Modifier</button>
+                        @if (auth.isStaff()) {
+                            <button type="button" class="btn btn-secondary" (click)="toggleStatus(client)">
+                                Passer en {{ client.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' }}
+                            </button>
+                            <button type="button" class="btn btn-danger" (click)="deleteClient(client)">Supprimer</button>
+                        }
+                    </div>
+                </div>
+            </section>
+        } @else {
+            <section class="card">
+                <p class="muted">Selectionnez ou creez un client pour afficher sa fiche detaillee.</p>
+            </section>
+        }
+    </div>
+</main>

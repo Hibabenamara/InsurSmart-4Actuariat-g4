@@ -9,7 +9,7 @@ import {
   ClaimStatus,
   HistoryResponse
 } from './models/claim.model';
-
+import { ClientPanelComponent } from './components/client-panel/client-panel.component';
 interface RabbitEventStep {
   key: string;
   direction: 'PUBLISH' | 'CONSUME';
@@ -21,7 +21,7 @@ interface RabbitEventStep {
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+    imports: [CommonModule, FormsModule, ClientPanelComponent],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css'
 })
@@ -36,7 +36,7 @@ export class AppComponent implements OnInit {
   readonly loading = signal<boolean>(false);
   readonly errorMsg = signal<string | null>(null);
   readonly infoMsg = signal<string | null>(null);
-
+    readonly activeTab = signal<'claims' | 'clients'>('clients');
   // Formulaire de connexion rapide test Keycloak
   loginUsername = 'client1';
   loginPassword = 'client1';
