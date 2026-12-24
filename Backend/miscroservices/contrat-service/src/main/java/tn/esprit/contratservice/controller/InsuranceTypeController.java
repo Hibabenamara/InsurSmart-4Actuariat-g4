@@ -6,7 +6,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.contratservice.dto.InsuranceTypeRequest;
 import tn.esprit.contratservice.dto.InsuranceTypeResponse;
-import tn.esprit.contratservice.security.Roles;
+import tn.esprit.contratservice.security.CurrentUser;
 import tn.esprit.contratservice.service.CatalogueService;
 
 import java.net.URI;
@@ -18,6 +18,7 @@ import java.util.List;
 public class InsuranceTypeController {
 
     private final CatalogueService catalogueService;
+    private final CurrentUser currentUser;
 
     @GetMapping
     public List<InsuranceTypeResponse> getAll() {
@@ -30,22 +31,19 @@ public class InsuranceTypeController {
     }
 
     @PostMapping
-    public ResponseEntity<InsuranceTypeResponse> create(@Valid @RequestBody InsuranceTypeRequest req,
-                                                        @RequestHeader(value = Roles.USER_ROLE_HEADER, defaultValue = Roles.CLIENT) String role) {
-        InsuranceTypeResponse created = catalogueService.create(req, role);
+    public ResponseEntity<InsuranceTypeResponse> create(@Valid @RequestBody InsuranceTypeRequest req) {
+        InsuranceTypeResponse created = catalogueService.create(req, currentUser.role());
         return ResponseEntity.created(URI.create("/api/insurance-types/" + created.id())).body(created);
     }
 
     @PutMapping("/{id}")
-    public InsuranceTypeResponse update(@PathVariable Long id, @Valid @RequestBody InsuranceTypeRequest req,
-                                        @RequestHeader(value = Roles.USER_ROLE_HEADER, defaultValue = Roles.CLIENT) String role) {
-        return catalogueService.update(id, req, role);
+    public InsuranceTypeResponse update(@PathVariable Long id, @Valid @RequestBody InsuranceTypeRequest req) {
+        return catalogueService.update(id, req, currentUser.role());
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable Long id,
-                                       @RequestHeader(value = Roles.USER_ROLE_HEADER, defaultValue = Roles.CLIENT) String role) {
-        catalogueService.delete(id, role);
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        catalogueService.delete(id, currentUser.role());
         return ResponseEntity.noContent().build();
     }
 }

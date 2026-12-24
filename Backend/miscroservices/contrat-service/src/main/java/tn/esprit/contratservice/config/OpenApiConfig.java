@@ -1,8 +1,11 @@
 package tn.esprit.contratservice.config;
 
+import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Contact;
 import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
+import io.swagger.v3.oas.models.security.SecurityScheme;
 import io.swagger.v3.oas.models.servers.Server;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -20,8 +23,11 @@ public class OpenApiConfig {
                         .title("Contract Microservice API")
                         .version("1.0.0")
                         .description("REST API to manage insurance types, guarantees, subscription requests " +
-                                "and contracts. Identity via headers X-User-Id / X-User-Role (CLIENT, AGENT, ADMIN).")
+                                "and contracts. Securise par Keycloak (JWT, roles CLIENT, AGENT, ADMIN).")
                         .contact(new Contact().name("Layla Jendoubi")))
-                .servers(List.of(new Server().url("http://localhost:" + port).description("Local")));
+                .servers(List.of(new Server().url("http://localhost:" + port).description("Local")))
+                .components(new Components().addSecuritySchemes("bearerAuth",
+                        new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT")))
+                .addSecurityItem(new SecurityRequirement().addList("bearerAuth"));
     }
 }

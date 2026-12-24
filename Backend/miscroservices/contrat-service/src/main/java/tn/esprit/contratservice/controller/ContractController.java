@@ -7,7 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.contratservice.dto.*;
 import tn.esprit.contratservice.entity.ContractStatus;
-import tn.esprit.contratservice.security.Roles;
+import tn.esprit.contratservice.security.CurrentUser;
 import tn.esprit.contratservice.service.ContractService;
 import java.util.List;
 
@@ -17,6 +17,7 @@ import java.util.List;
 public class ContractController {
 
     private final ContractService contractService;
+    private final CurrentUser currentUser;
 
     @Value("${server.port:8082}")
     private String port;
@@ -27,44 +28,33 @@ public class ContractController {
     }
 
     @GetMapping
-    public List<ContractResponse> getAll(@RequestParam(required = false) ContractStatus status,
-                                         @RequestHeader(value = Roles.USER_ROLE_HEADER, defaultValue = Roles.CLIENT) String role) {
-        return contractService.listAll(status, role);
+    public List<ContractResponse> getAll(@RequestParam(required = false) ContractStatus status) {
+        return contractService.listAll(status, currentUser.role());
     }
 
     @GetMapping("/client/{userId}")
-    public List<ContractResponse> getByClient(@PathVariable String userId,
-                                              @RequestHeader(Roles.USER_ID_HEADER) String requesterId,
-                                              @RequestHeader(value = Roles.USER_ROLE_HEADER, defaultValue = Roles.CLIENT) String role) {
-        return contractService.listForClient(userId, requesterId, role);
+    public List<ContractResponse> getByClient(@PathVariable String userId) {
+        return contractService.listForClient(userId, currentUser.id(), currentUser.role());
     }
 
     @GetMapping("/{id}")
-    public ContractResponse getById(@PathVariable Long id,
-                                    @RequestHeader(Roles.USER_ID_HEADER) String requesterId,
-                                    @RequestHeader(value = Roles.USER_ROLE_HEADER, defaultValue = Roles.CLIENT) String role) {
-        return contractService.get(id, requesterId, role);
+    public ContractResponse getById(@PathVariable Long id) {
+        return contractService.get(id, currentUser.id(), currentUser.role());
     }
 
     @PutMapping("/{id}")
-    public ContractResponse update(@PathVariable Long id, @Valid @RequestBody ContractUpdateRequest req,
-                                   @RequestHeader(value = Roles.USER_ROLE_HEADER, defaultValue = Roles.CLIENT) String role) {
-        return contractService.update(id, req, role);
+    public ContractResponse update(@PathVariable Long id, @Valid @RequestBody ContractUpdateRequest req) {
+        return contractService.update(id, req, currentUser.role());
     }
 
     @PatchMapping("/{id}/status")
-    public ContractResponse updateStatus(@PathVariable Long id, @Valid @RequestBody ContractStatusRequest req,
-                                         @RequestHeader(value = Roles.USER_ROLE_HEADER, defaultValue = Roles.CLIENT) String role) {
-        return contractService.updateStatus(id, req.status(), role);
+    public ContractResponse updateStatus(@PathVariable Long id, @Valid @RequestBody ContractStatusRequest req) {
+        return contractService.updateStatus(id, req.status(), currentUser.role());
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable Long id,
-                                       @RequestHeader(value = Roles.USER_ROLE_HEADER, defaultValue = Roles.CLIENT) String role) {
-        contractService.delete(id, role);
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        contractService.delete(id, currentUser.role());
         return ResponseEntity.noContent().build();
     }
-
-
-
 }

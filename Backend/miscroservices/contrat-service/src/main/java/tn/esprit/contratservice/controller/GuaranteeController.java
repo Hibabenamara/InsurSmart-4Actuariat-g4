@@ -6,7 +6,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import tn.esprit.contratservice.dto.GuaranteeRequest;
 import tn.esprit.contratservice.dto.GuaranteeResponse;
-import tn.esprit.contratservice.security.Roles;
+import tn.esprit.contratservice.security.CurrentUser;
 import tn.esprit.contratservice.service.CatalogueService;
 
 import java.net.URI;
@@ -18,6 +18,7 @@ import java.util.List;
 public class GuaranteeController {
 
     private final CatalogueService catalogueService;
+    private final CurrentUser currentUser;
 
     @GetMapping
     public List<GuaranteeResponse> getAll(@PathVariable Long typeId) {
@@ -30,24 +31,21 @@ public class GuaranteeController {
     }
 
     @PostMapping
-    public ResponseEntity<GuaranteeResponse> create(@PathVariable Long typeId, @Valid @RequestBody GuaranteeRequest req,
-                                                    @RequestHeader(value = Roles.USER_ROLE_HEADER, defaultValue = Roles.CLIENT) String role) {
-        GuaranteeResponse created = catalogueService.addGuarantee(typeId, req, role);
+    public ResponseEntity<GuaranteeResponse> create(@PathVariable Long typeId, @Valid @RequestBody GuaranteeRequest req) {
+        GuaranteeResponse created = catalogueService.addGuarantee(typeId, req, currentUser.role());
         return ResponseEntity.created(URI.create("/api/insurance-types/" + typeId + "/guarantees/" + created.id()))
                 .body(created);
     }
 
     @PutMapping("/{gid}")
     public GuaranteeResponse update(@PathVariable Long typeId, @PathVariable Long gid,
-                                    @Valid @RequestBody GuaranteeRequest req,
-                                    @RequestHeader(value = Roles.USER_ROLE_HEADER, defaultValue = Roles.CLIENT) String role) {
-        return catalogueService.updateGuarantee(typeId, gid, req, role);
+                                    @Valid @RequestBody GuaranteeRequest req) {
+        return catalogueService.updateGuarantee(typeId, gid, req, currentUser.role());
     }
 
     @DeleteMapping("/{gid}")
-    public ResponseEntity<Void> delete(@PathVariable Long typeId, @PathVariable Long gid,
-                                       @RequestHeader(value = Roles.USER_ROLE_HEADER, defaultValue = Roles.CLIENT) String role) {
-        catalogueService.deleteGuarantee(typeId, gid, role);
+    public ResponseEntity<Void> delete(@PathVariable Long typeId, @PathVariable Long gid) {
+        catalogueService.deleteGuarantee(typeId, gid, currentUser.role());
         return ResponseEntity.noContent().build();
     }
 }

@@ -9,12 +9,10 @@ import org.springframework.web.client.RestClient;
 import tn.esprit.contratservice.exception.ResourceNotFoundException;
 import tn.esprit.contratservice.exception.ServiceUnavailableException;
 
-/** S1 : GET /internal/clients/{userId}/exists sur client-service (200 = connu, 404 = inconnu). */
+/** S1 : GET /internal/clients/{keycloakUserId}/exists sur client-service (true = client ACTIVE, 404 = inconnu). */
 @Slf4j
 @Service
 public class ClientVerificationService {
-
-    public record ClientCheck(Boolean exists, Boolean active) {}
 
     private final RestClient client;
     private final CircuitBreakerFactory<?, ?> cbFactory;
@@ -57,9 +55,9 @@ public class ClientVerificationService {
                     if (!response.getStatusCode().is2xxSuccessful()) {
                         throw new IllegalStateException("client-service a repondu " + status);
                     }
-                    ClientCheck body = response.bodyTo(ClientCheck.class);
-                    return body == null
-                            || (!Boolean.FALSE.equals(body.exists()) && !Boolean.FALSE.equals(body.active()));
+                    // client-service renvoie true (client ACTIVE) ou false (client INACTIVE)
+                    Boolean active = response.bodyTo(Boolean.class);
+                    return Boolean.TRUE.equals(active);
                 });
     }
 }
