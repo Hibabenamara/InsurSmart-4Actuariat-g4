@@ -117,7 +117,7 @@ flowchart LR
 | | Service | Responsabilité | Techno | Port | Base | Nom Eureka |
 |:-:|---|---|---|:-:|---|---|
 | 👤 | **client-service** | Profils clients, adresse, préférences ; lien avec le compte Keycloak | Spring Boot 3 | `8081` | H2 | `CLIENT-SERVICE` |
-| 📄 | **contract-service** | Catalogue, garanties, souscriptions, contrats ; source de vérité sur la couverture | Spring Boot 3 | `8082` | MySQL `contract_db` | `CONTRACT-SERVICE` |
+| 📄 | **contract-service** | Catalogue, garanties, souscriptions, contrats ; source de vérité sur la couverture | Spring Boot 4 | `8082` | MySQL `contract_db` | `CONTRACT-SERVICE` |
 | 🚨 | **claim-service** | Déclaration, pièces jointes, workflow de statuts, décision de l'agent | Spring Boot 3 | `8083` | MySQL `claim_db` | `CLAIM-SERVICE` |
 | 💰 | **compensation-service** | Calcul automatique, historique des calculs, paiement simulé | Spring Boot 3 | `8084` | MySQL `compensation_db` | `COMPENSATION-SERVICE` |
 | 🔔 | **notification-service** | Notifications e-mail / in-app, timeline des sinistres | Python 3.12 · FastAPI | `8085` | MongoDB `notification_db` | `NOTIFICATION-SERVICE` |
@@ -373,15 +373,15 @@ Content-Type: application/json
 }
 ```
 
-```json
-201 Created
+```http
+HTTP/1.1 201 Created
 { "id": 501, "status": "PENDING", "createdAt": "2026-11-06T10:15:00" }
 ```
 
 Puis, une fois le sinistre accepté, l'indemnisation est créée automatiquement :
 
-```json
-GET /api/compensations/claim/501  →  200 OK
+```http
+GET /api/compensations/claim/501  ->  200 OK
 { "id": 77, "claimId": 501, "claimedAmount": 1800.00, "deductible": 200.00,
   "coverageLimit": 5000.00, "approvedAmount": 1600.00, "status": "CALCULATED" }
 ```
@@ -391,7 +391,8 @@ GET /api/compensations/claim/501  →  200 OK
 Les erreurs suivent la norme **RFC 7807** (`application/problem+json`) : `status`, `title`, `detail`, et la liste des champs invalides pour une erreur `400`.
 
 ---
-### 📄 contract-service (détail) 
+
+### 📄 contract-service (détail)
 
 > Responsable : Layla Jendoubi · Spring Boot 4.2.0 · port `8082` · MySQL `contract_db` · Eureka `CONTRACT-SERVICE`
 
@@ -436,6 +437,9 @@ $t = (Invoke-RestMethod -Method Post -Uri "http://localhost:8180/realms/insursma
 # sans jeton -> 401 ; avec jeton -> 200
 Invoke-RestMethod http://localhost:8086/api/subscriptions/me -Headers @{Authorization="Bearer $t"}
 ```
+
+---
+
 ## 🔐 Sécurité
 
 ```text
