@@ -1,8 +1,9 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../services/auth.service';
 import { ContractApiTarget, ContractService } from '../../services/contract.service';
+import { ToastService } from '../../services/toast.service';
 import {
     ContractResponse,
     ContractStatus,
@@ -21,6 +22,7 @@ import {
 export class ContractPanelComponent implements OnInit {
     readonly auth = inject(AuthService);
     private readonly contractService = inject(ContractService);
+    private readonly toast = inject(ToastService);
 
     readonly helloMessage = signal<string>('Chargement...');
     readonly catalogue = signal<InsuranceTypeResponse[]>([]);
@@ -33,6 +35,13 @@ export class ContractPanelComponent implements OnInit {
 
     readonly apiTarget = this.contractService.apiTarget;
     readonly contractStatuses: ContractStatus[] = ['DRAFT', 'ACTIVE', 'SUSPENDED', 'EXPIRED'];
+
+    /** Tableau de bord : compteurs recalcules a chaque changement des listes */
+    readonly pendingCount = computed(() => this.subscriptions().filter(s => s.status === 'SUBMITTED').length);
+    readonly activeCount = computed(() => this.contracts().filter(c => c.status === 'ACTIVE').length);
+    readonly annualPremium = computed(() => this.contracts()
+        .filter(c => c.status === 'ACTIVE')
+        .reduce((sum, c) => sum + Number(c.premium ?? 0), 0));
 
     // formulaire client
     requestedStart = new Date().toISOString().slice(0, 10);
@@ -113,18 +122,18 @@ export class ContractPanelComponent implements OnInit {
         this.contractService.subscribe({ insuranceTypeId: type.id, requestedStart: this.requestedStart }).subscribe({
             next: s => {
                 this.loading.set(false);
-                this.infoMsg.set(`Demande #${s.id} (${s.insuranceTypeName}) envoyee : statut ${s.status}.`);
+                this.toast.success(`Demande #${s.id} (${s.insuranceTypeName}) envoyée : statut ${s.status}.`);
                 this.loadDataForRole();
             },
-            error: err => { this.loading.set(false); this.errorMsg.set(this.extractError(err)); }
+            error: err => { this.loading.set(false); this.toast.error(this.extractError(err)); }
         });
     }
 
     cancel(s: SubscriptionResponse): void {
         this.clearMessages();
         this.contractService.deleteSubscription(s.id).subscribe({
-            next: () => { this.infoMsg.set(`Demande #${s.id} annulee.`); this.loadDataForRole(); },
-            error: err => this.errorMsg.set(this.extractError(err))
+            next: () => { this.toast.info(`Demande #${s.id} annulée.`); this.loadDataForRole(); },
+            error: err => this.toast.error(this.extractError(err))
         });
     }
 
@@ -134,11 +143,11 @@ export class ContractPanelComponent implements OnInit {
         this.contractService.decide(s.id, { decision, reason: this.decisionReason || undefined }).subscribe({
             next: res => {
                 const contrat = res.contractId ? ` -> contrat #${res.contractId} cree` : '';
-                this.infoMsg.set(`Demande #${res.id} : ${res.status}${contrat}.`);
+                this.toast.success(`Demande #${res.id} : ${res.status}${contrat}.`);
                 this.decisionReason = '';
                 this.loadDataForRole();
             },
-            error: err => this.errorMsg.set(this.extractError(err))
+            error: err => this.toast.error(this.extractError(err))
         });
     }
 
@@ -146,9 +155,41 @@ export class ContractPanelComponent implements OnInit {
         if (status === c.status) return;
         this.clearMessages();
         this.contractService.updateContractStatus(c.id, status).subscribe({
-            next: res => { this.infoMsg.set(`Contrat ${res.policyNumber} : ${res.status}.`); this.loadDataForRole(); },
-            error: err => { this.errorMsg.set(this.extractError(err)); this.loadDataForRole(); }
+            next: res => { this.toast.success(`Contrat ${res.policyNumber} : ${res.status}.`); this.loadDataForRole(); },
+            error: err => { this.toast.error(this.extractError(err)); this.loadDataForRole(); }
         });
+    }
+
+    /** Monogramme du type d'assurance (affiche dans un sceau) */
+    typeIcon(code?: string): string {
+        switch (code) {
+            case 'AUTO': return 'Au';
+            case 'HOME': return 'Ha';
+            case 'HEALTH': return 'Sa';
+            case 'TRAVEL': return 'Vo';
+            case 'LIFE': return 'Vi';
+            default: return 'As';
+        }
+    }
+
+    /** Monogramme d'une demande a partir du nom de son type (la reponse ne contient pas le code) */
+    iconForName(name?: string): string {
+        const type = this.catalogue().find(t => t.name === name);
+        return this.typeIcon(type?.code);
+    }
+
+    /** Libelle lisible d'un statut */
+    statusLabel(status: string): string {
+        switch (status) {
+            case 'SUBMITTED': return 'En attente';
+            case 'APPROVED': return 'Acceptée';
+            case 'REJECTED': return 'Refusée';
+            case 'DRAFT': return 'Brouillon';
+            case 'ACTIVE': return 'En vigueur';
+            case 'SUSPENDED': return 'Suspendu';
+            case 'EXPIRED': return 'Expiré';
+            default: return status;
+        }
     }
 
     badgeClass(status: string): string {
