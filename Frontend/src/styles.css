@@ -1,33 +1,63 @@
+/* ===== InsurSmart - identite "titre d'assurance" =====
+   Inspiration : les polices d'assurance imprimees (papier securise, guilloche, tampons).
+   Encre verte profonde sur papier vert d'eau, laiton pour les sceaux, rouge tampon pour les refus. */
+@import url('https://fonts.googleapis.com/css2?family=Spectral:wght@500;600;700&family=Public+Sans:wght@400;500;600;700&display=swap');
+
 :root {
-  --bg: #f4f6fb;
-  --surface: #ffffff;
-  --border: #dfe5f0;
-  --text: #162033;
-  --muted: #5a677d;
-  --primary: #1d4ed8;
-  --primary-hover: #1e40af;
-  --success: #15803d;
-  --warn: #b45309;
-  --danger: #b91c1c;
-  --info: #0369a1;
+    --ink: #0f3b36;          /* encre principale */
+    --ink-2: #1d5a52;
+    --paper: #eef3f1;        /* fond papier vert d'eau */
+    --sheet: #fbfdfc;        /* feuille */
+    --rule: #cfdcd7;         /* filets */
+    --rule-soft: #e2eae7;
+    --text: #13221f;
+    --muted: #5d6f6a;
+    --brass: #a87b26;        /* sceaux, montants */
+    --stamp-red: #b3362c;    /* refus */
+    --stamp-green: #1f7a55;  /* accepte / actif */
+    --stamp-amber: #a5651a;  /* en attente */
+
+    /* compatibilite avec les autres onglets */
+    --bg: var(--paper);
+    --surface: var(--sheet);
+    --border: var(--rule);
+    --primary: var(--ink);
+    --primary-hover: #0a2b27;
+    --success: var(--stamp-green);
+    --danger: var(--stamp-red);
+    --warn: var(--stamp-amber);
+    --info: var(--ink-2);
+
+    --serif: "Spectral", Georgia, "Times New Roman", serif;
+    --sans: "Public Sans", "Segoe UI", system-ui, sans-serif;
 }
 
-* {
-  box-sizing: border-box;
-}
+* { box-sizing: border-box; }
 
 body {
-  margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  background: var(--bg);
-  color: var(--text);
+    margin: 0;
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--text);
+    background-color: var(--paper);
+    /* trame de papier securise, tres discrete */
+    background-image:
+            repeating-linear-gradient(45deg, rgba(15, 59, 54, 0.018) 0 2px, transparent 2px 9px),
+            repeating-linear-gradient(-45deg, rgba(15, 59, 54, 0.018) 0 2px, transparent 2px 9px);
+    -webkit-font-smoothing: antialiased;
 }
 
-button {
-  cursor: pointer;
-  font: inherit;
+button { cursor: pointer; font: inherit; }
+input, textarea, select { font: inherit; color: inherit; }
+
+:focus-visible {
+    outline: 2px solid var(--brass);
+    outline-offset: 2px;
 }
 
-input, textarea, select {
-  font: inherit;
+::selection { background: #cfe3dc; }
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
 }

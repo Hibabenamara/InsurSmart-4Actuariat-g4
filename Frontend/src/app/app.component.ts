@@ -3,6 +3,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from './services/auth.service';
 import { ApiTarget, ClaimService } from './services/claim.service';
+import { ClientApiTarget, ClientService } from './services/client.service';
+import { ContractApiTarget, ContractService } from './services/contract.service';
 import {
     ClaimRequest,
     ClaimResponse,
@@ -10,7 +12,9 @@ import {
     HistoryResponse
 } from './models/claim.model';
 import { ClientPanelComponent } from './components/client-panel/client-panel.component';
-import { ContractPanelComponent } from './components/contract-panel/contract-panel.component'; // <-- NOUVEAU
+import { ContractPanelComponent } from './components/contract-panel/contract-panel.component';
+import { ToastComponent } from './components/toast/toast.component';
+
 interface RabbitEventStep {
     key: string;
     direction: 'PUBLISH' | 'CONSUME';
@@ -19,16 +23,28 @@ interface RabbitEventStep {
     active: boolean;
 }
 
+type Tab = 'claims' | 'clients' | 'contracts';
+
+/** Ce que la barre du haut affiche pour le microservice de l'onglet actif */
+interface ServiceInfo {
+    title: string;
+    service: string;
+    port: string;
+    options: { value: string; label: string }[];
+}
+
 @Component({
     selector: 'app-root',
     standalone: true,
-    imports: [CommonModule, FormsModule, ClientPanelComponent, ContractPanelComponent], // <-- MODIFIE
+    imports: [CommonModule, FormsModule, ClientPanelComponent, ContractPanelComponent, ToastComponent],
     templateUrl: './app.component.html',
     styleUrl: './app.component.css'
 })
 export class AppComponent implements OnInit {
     readonly auth = inject(AuthService);
     private readonly claimService = inject(ClaimService);
+    private readonly clientService = inject(ClientService);
+    private readonly contractService = inject(ContractService);
 
     readonly helloMessage = signal<string>('Chargement...');
     readonly claims = signal<ClaimResponse[]>([]);
@@ -37,7 +53,53 @@ export class AppComponent implements OnInit {
     readonly loading = signal<boolean>(false);
     readonly errorMsg = signal<string | null>(null);
     readonly infoMsg = signal<string | null>(null);
-    readonly activeTab = signal<'claims' | 'clients' | 'contracts'>('clients'); // <-- MODIFIE
+    readonly activeTab = signal<Tab>('clients');
+
+    // ---------- barre du haut : etat du microservice de l'onglet actif ----------
+    readonly serviceHello = signal<string>('Connexion...');
+    readonly serviceOnline = signal<boolean | null>(null);
+
+    readonly serviceInfo = computed<ServiceInfo>(() => {
+        switch (this.activeTab()) {
+            case 'clients':
+                return {
+                    title: 'Espace clients', service: 'client-service', port: '8081',
+                    options: [
+                        { value: '', label: 'Proxy Gateway (/api)' },
+                        { value: 'http://localhost:8086', label: 'Gateway (:8086)' },
+                        { value: 'http://localhost:8081', label: 'Direct client-service (:8081)' }
+                    ]
+                };
+            case 'contracts':
+                return {
+                    title: 'Contrats et souscriptions', service: 'contract-service', port: '8082',
+                    options: [
+                        { value: '', label: 'Proxy Gateway (/api)' },
+                        { value: 'http://localhost:8086', label: 'Gateway (:8086)' },
+                        { value: 'http://localhost:8082', label: 'Direct contract-service (:8082)' }
+                    ]
+                };
+            default:
+                return {
+                    title: 'Sinistres', service: 'claim-service', port: '8083',
+                    options: [
+                        { value: '', label: 'Proxy Gateway (/api)' },
+                        { value: 'http://localhost:8086', label: 'Gateway (:8086)' },
+                        { value: 'http://localhost:8083', label: 'Direct claim-service (:8083)' }
+                    ]
+                };
+        }
+    });
+
+    /** Cible API du service de l'onglet actif */
+    readonly currentTarget = computed<string>(() => {
+        switch (this.activeTab()) {
+            case 'clients': return this.clientService.apiTarget();
+            case 'contracts': return this.contractService.apiTarget();
+            default: return this.claimService.apiTarget();
+        }
+    });
+
     // Formulaire de connexion rapide test Keycloak
     loginUsername = 'client1';
     loginPassword = 'client1';
@@ -98,9 +160,54 @@ export class AppComponent implements OnInit {
             this.errorMsg.set(callbackError);
         }
         this.loadHello();
+        this.loadServiceHello();
         if (this.auth.isAuthenticated()) {
             this.loadClaims();
         }
+    }
+
+    /** Change d'onglet et verifie que le microservice correspondant repond */
+    selectTab(tab: Tab): void {
+        this.activeTab.set(tab);
+        this.loadServiceHello();
+    }
+
+    /** Appelle /hello du microservice de l'onglet actif : En ligne / Hors ligne */
+    loadServiceHello(): void {
+        this.serviceOnline.set(null);
+        this.serviceHello.set('Connexion...');
+        const tab = this.activeTab();
+        const call = tab === 'clients' ? this.clientService.hello()
+            : tab === 'contracts' ? this.contractService.hello()
+                : this.claimService.hello();
+        call.subscribe({
+            next: msg => {
+                if (this.activeTab() !== tab) return;
+                this.serviceHello.set(msg);
+                this.serviceOnline.set(true);
+            },
+            error: err => {
+                if (this.activeTab() !== tab) return;
+                this.serviceHello.set(this.extractError(err));
+                this.serviceOnline.set(false);
+            }
+        });
+    }
+
+    /** Change la cible API (Gateway ou appel direct) du service de l'onglet actif */
+    onServiceTargetChange(target: string): void {
+        switch (this.activeTab()) {
+            case 'clients':
+                this.clientService.apiTarget.set(target as ClientApiTarget);
+                break;
+            case 'contracts':
+                this.contractService.apiTarget.set(target as ContractApiTarget);
+                break;
+            default:
+                this.onApiTargetChange(target as ApiTarget);
+                break;
+        }
+        this.loadServiceHello();
     }
 
     onApiTargetChange(target: ApiTarget): void {
