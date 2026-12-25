@@ -391,7 +391,51 @@ GET /api/compensations/claim/501  →  200 OK
 Les erreurs suivent la norme **RFC 7807** (`application/problem+json`) : `status`, `title`, `detail`, et la liste des champs invalides pour une erreur `400`.
 
 ---
+### 📄 contract-service (détail) 
 
+> Responsable : Layla Jendoubi · Spring Boot 4.2.0 · port `8082` · MySQL `contract_db` · Eureka `CONTRACT-SERVICE`
+
+**Endpoints publics (via la Gateway `:8086`, jeton Keycloak requis sauf mention)**
+
+| Méthode | URL | Rôle | Description |
+|---|---|---|---|
+| GET | `/api/contracts/hello` | public | Test (port de l'instance) |
+| GET | `/api/insurance-types` · `/{id}` · `/{id}/guarantees` | public | Catalogue et garanties |
+| POST · PUT · DELETE | `/api/insurance-types/**` | ADMIN | Gestion du catalogue |
+| POST | `/api/subscriptions` | CLIENT | Demande de souscription (vérifie le client via **S1**) |
+| GET | `/api/subscriptions/me` | CLIENT | Mes demandes |
+| GET | `/api/subscriptions?status=SUBMITTED` | AGENT · ADMIN | Demandes à traiter |
+| PATCH | `/api/subscriptions/{id}/decision` | AGENT · ADMIN | `APPROVED` (crée le contrat) ou `REJECTED` (motif obligatoire) |
+| GET | `/api/contracts/client/{userId}` | propriétaire · AGENT | Contrats d'un client |
+| GET | `/api/contracts` · `/{id}` | AGENT · ADMIN / propriétaire | Liste et détail |
+| PATCH | `/api/contracts/{id}/status` | AGENT · ADMIN | `DRAFT → ACTIVE → SUSPENDED / EXPIRED` |
+| DELETE | `/api/contracts/{id}` | ADMIN | Suppression |
+
+**Endpoints internes** (service à service via Eureka, **non routés par la Gateway**, sans jeton)
+
+| Appel | URL | Réponse |
+|---|---|---|
+| **S2** claim → contract | `GET /internal/contracts/{id}/eligibility?userId=&incidentDate=` | `{contractId, eligible, reason}` · `404` si inconnu |
+| **S3** compensation → contract | `GET /internal/contracts/{id}/guarantees` | contrat + garanties (`coverageLimit`, `deductible`) |
+
+**Communication**
+
+- **Synchrone S1 (OpenFeign)** : `@FeignClient(name = "client-service")` → `GET /internal/clients/{sub}/exists`. `ErrorDecoder` : `404` = client inconnu. Circuit breaker Resilience4j : client-service indisponible → **503** (fallback), aucune souscription créée.
+- **Asynchrone (RabbitMQ)** : publication sur `insursmart.events` **après le commit** (`@TransactionalEventListener`), messages JSON persistants, format commun `{eventId, eventType, occurredAt, producer, payload}`.
+    - `subscription.requested` : à chaque demande de souscription
+    - `contract.activated` : à l'approbation d'une demande ou au passage d'un contrat à `ACTIVE`
+    - file `notification.contract-events` (bindings `subscription.*` et `contract.*`) pour notification-service
+
+**Sécurité** : OAuth2 Resource Server. Le JWT Keycloak (realm `insursmart`) est vérifié (signature, émetteur, expiration), les rôles de realm `CLIENT` / `AGENT` / `ADMIN` deviennent `ROLE_*`, et l'identité est le claim `sub`. Swagger : bouton **Authorize** (Bearer).
+
+**Tester rapidement**
+
+```powershell
+# jeton client1
+$t = (Invoke-RestMethod -Method Post -Uri "http://localhost:8180/realms/insursmart/protocol/openid-connect/token" -Body @{grant_type="password"; client_id="insursmart-web"; username="client1"; password="client1"}).access_token
+# sans jeton -> 401 ; avec jeton -> 200
+Invoke-RestMethod http://localhost:8086/api/subscriptions/me -Headers @{Authorization="Bearer $t"}
+```
 ## 🔐 Sécurité
 
 ```text
