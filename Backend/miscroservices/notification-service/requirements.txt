@@ -1,3 +1,4 @@
 fastapi>=0.115
 uvicorn[standard]>=0.30
 py-eureka-client==0.11.13
+aio-pika>=9.4
