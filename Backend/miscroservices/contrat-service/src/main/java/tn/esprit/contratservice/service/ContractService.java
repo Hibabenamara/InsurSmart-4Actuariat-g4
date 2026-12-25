@@ -1,6 +1,7 @@
 package tn.esprit.contratservice.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;          // <-- NOUVEAU
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tn.esprit.contratservice.dto.ContractResponse;
@@ -9,6 +10,7 @@ import tn.esprit.contratservice.entity.Contract;
 import tn.esprit.contratservice.entity.ContractStatus;
 import tn.esprit.contratservice.exception.*;
 import tn.esprit.contratservice.mapper.ContractMapper;
+import tn.esprit.contratservice.messaging.OutboundEvent;               // <-- NOUVEAU
 import tn.esprit.contratservice.repository.ContractRepository;
 import tn.esprit.contratservice.repository.SubscriptionRequestRepository;
 import tn.esprit.contratservice.security.Roles;
@@ -29,6 +31,7 @@ public class ContractService {
 
     private final ContractRepository contractRepository;
     private final SubscriptionRequestRepository subscriptionRepository;
+    private final ApplicationEventPublisher events;                     // <-- NOUVEAU (RabbitMQ)
 
     @Transactional(readOnly = true)
     public List<ContractResponse> listAll(ContractStatus status, String role) {
@@ -75,7 +78,11 @@ public class ContractService {
             throw new InvalidStatusTransitionException("Transition interdite : " + c.getStatus() + " -> " + target);
         }
         c.setStatus(target);
-        return ContractMapper.toResponse(contractRepository.save(c));
+        Contract saved = contractRepository.save(c);                                // <-- MODIFIE
+        if (target == ContractStatus.ACTIVE) {                                      // contract.activated (apres commit)
+            events.publishEvent(OutboundEvent.contractActivated(saved, null));
+        }
+        return ContractMapper.toResponse(saved);
     }
 
     @Transactional

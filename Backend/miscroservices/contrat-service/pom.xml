@@ -94,6 +94,11 @@
             <groupId>org.springframework.cloud</groupId>
             <artifactId>spring-cloud-starter-openfeign</artifactId>
         </dependency>
+        <!-- Communication asynchrone : RabbitMQ (chapitre 7) - nom Spring Boot 4 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-rabbitmq</artifactId>
+        </dependency>
     </dependencies>
     <dependencyManagement>
         <dependencies>

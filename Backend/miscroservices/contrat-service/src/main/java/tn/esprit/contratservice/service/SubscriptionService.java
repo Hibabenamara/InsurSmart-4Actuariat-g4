@@ -1,12 +1,14 @@
 package tn.esprit.contratservice.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;          // <-- NOUVEAU
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tn.esprit.contratservice.dto.*;
 import tn.esprit.contratservice.entity.*;
 import tn.esprit.contratservice.exception.*;
 import tn.esprit.contratservice.mapper.ContractMapper;
+import tn.esprit.contratservice.messaging.OutboundEvent;               // <-- NOUVEAU
 import tn.esprit.contratservice.repository.ContractRepository;
 import tn.esprit.contratservice.repository.SubscriptionRequestRepository;
 import tn.esprit.contratservice.security.Roles;
@@ -24,6 +26,8 @@ public class SubscriptionService {
     private final ContractRepository contractRepository;
     private final CatalogueService catalogueService;
     private final tn.esprit.contratservice.service.ClientVerificationService clientVerificationService;
+    private final ApplicationEventPublisher events;                     // <-- NOUVEAU (RabbitMQ)
+
     @Transactional
     public SubscriptionResponse create(SubscriptionCreateRequest req, String userId, String role) {
         Roles.require(role, Roles.CLIENT);
@@ -32,7 +36,9 @@ public class SubscriptionService {
         SubscriptionRequest s = SubscriptionRequest.builder()
                 .userId(userId).requestedStart(req.requestedStart()).insuranceType(type)
                 .build();
-        return ContractMapper.toResponse(subscriptionRepository.save(s));
+        SubscriptionRequest saved = subscriptionRepository.save(s);                 // <-- MODIFIE
+        events.publishEvent(OutboundEvent.subscriptionRequested(saved));            // subscription.requested (apres commit)
+        return ContractMapper.toResponse(saved);
     }
 
     @Transactional(readOnly = true)
@@ -94,7 +100,11 @@ public class SubscriptionService {
         if (req.decision() == SubscriptionStatus.APPROVED) {
             s.setContract(createContract(s));
         }
-        return ContractMapper.toResponse(subscriptionRepository.save(s));
+        SubscriptionRequest saved = subscriptionRepository.save(s);                 // <-- MODIFIE
+        if (saved.getContract() != null) {                                          // contract.activated (apres commit)
+            events.publishEvent(OutboundEvent.contractActivated(saved.getContract(), saved.getId()));
+        }
+        return ContractMapper.toResponse(saved);
     }
 
     private Contract createContract(SubscriptionRequest s) {
