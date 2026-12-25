@@ -2,19 +2,21 @@
 import os
 
 os.environ["EUREKA_ENABLED"] = "false"
+os.environ["RABBITMQ_ENABLED"] = "false"
 
+import mongomock  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
+from app import repository  # noqa: E402
 from app.main import app  # noqa: E402
-from app.routers import notifications as store  # noqa: E402
 
 client = TestClient(app)
 USER = {"X-User-Id": "abc-123"}
 
 
 def setup_function():
-    """Vide la liste en memoire avant chaque test."""
-    store.notifications.clear()
+    """Base MongoDB simulee (mongomock), vide avant chaque test."""
+    repository.use_client(mongomock.MongoClient())
 
 
 def create(user="abc-123", type_="CONTRACT_ACTIVATED"):

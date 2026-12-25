@@ -4,11 +4,8 @@ Format commun d'un evenement (README) :
 { "eventId": "...", "eventType": "contract.activated", "occurredAt": "...",
   "producer": "contract-service", "payload": { "userId": "...", ... } }
 """
-from app.routers import notifications as store
+from app.repository import get_repo
 from app.schemas import Notification, NotificationCreate
-
-# eventId deja traites : un message livre deux fois ne cree qu'une seule notification (idempotence)
-processed_event_ids: set[str] = set()
 
 
 def build_notification(event: dict) -> NotificationCreate | None:
@@ -41,19 +38,24 @@ def build_notification(event: dict) -> NotificationCreate | None:
 
 
 def handle_event(event: dict) -> Notification | None:
-    """Traite un evenement une seule fois et enregistre la notification."""
-    event_id = event.get("eventId")
-    if event_id and event_id in processed_event_ids:
-        print(f"Evenement {event_id} deja traite : ignore (idempotence)")
-        return None
-
+    """Traite un evenement une seule fois et enregistre la notification dans MongoDB."""
     body = build_notification(event)
     if body is None:
         print(f"Evenement {event.get('eventType')} ignore (pas de notification prevue)")
         return None
 
-    notification = store.create(body)
-    if event_id:
-        processed_event_ids.add(event_id)
+    # idempotence : l'eventId est enregistre dans processed_events (_id unique), meme apres un redemarrage
+    event_id = event.get("eventId")
+    if event_id and not get_repo().mark_event_processed(event_id):
+        print(f"Evenement {event_id} deja traite : ignore (idempotence)")
+        return None
+
+    try:
+        notification = get_repo().create(body)
+    except Exception:
+        # echec d'ecriture (MongoDB arrete) : on oublie l'eventId pour que le message soit retraite
+        if event_id:
+            get_repo().forget_event(event_id)
+        raise
     print(f"Notification #{notification.id} creee pour {notification.userId} : {notification.title}")
     return notification

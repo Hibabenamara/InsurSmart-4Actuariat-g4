@@ -4,13 +4,19 @@ import os
 os.environ["EUREKA_ENABLED"] = "false"
 os.environ["RABBITMQ_ENABLED"] = "false"
 
+import mongomock  # noqa: E402
+
+from app import repository  # noqa: E402
 from app.messaging import handlers  # noqa: E402
-from app.routers import notifications as store  # noqa: E402
 
 
 def setup_function():
-    store.notifications.clear()
-    handlers.processed_event_ids.clear()
+    """Base MongoDB simulee (mongomock), vide avant chaque test."""
+    repository.use_client(mongomock.MongoClient())
+
+
+def count() -> int:
+    return len(repository.get_repo().find_all())
 
 
 def event(event_type="contract.activated", event_id="evt-1", **payload):
@@ -24,7 +30,7 @@ def test_contract_activated_cree_une_notification():
     assert n is not None
     assert n.type == "CONTRACT_ACTIVATED"
     assert "POL-2026-B927241F" in n.message
-    assert len(store.notifications) == 1
+    assert count() == 1
 
 
 def test_subscription_requested():
@@ -36,9 +42,19 @@ def test_subscription_requested():
 def test_meme_event_id_deux_fois_une_seule_notification():
     handlers.handle_event(event())
     handlers.handle_event(event())
-    assert len(store.notifications) == 1
+    assert count() == 1
 
 
 def test_evenement_inconnu_ignore():
     assert handlers.handle_event(event("claim.unknown")) is None
-    assert store.notifications == []
+    assert count() == 0
+
+
+def test_idempotence_survit_au_redemarrage():
+    """Meme base, nouveau repository (= service redemarre) : l'evenement deja traite reste ignore."""
+    client = mongomock.MongoClient()
+    repository.use_client(client)
+    handlers.handle_event(event())
+    repository.use_client(client)
+    assert handlers.handle_event(event()) is None
+    assert count() == 1
