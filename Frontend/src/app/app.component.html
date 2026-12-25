@@ -4,7 +4,9 @@
             <div class="logo">IS</div>
             <div>
                 <h1>
-                    {{ activeTab() === 'clients' ? 'InsurSmart · Clients (client-service)' : 'InsurSmart · Sinistres (claim-service)' }}
+                    {{ activeTab() === 'clients' ? 'InsurSmart · Clients (client-service)'
+                    : activeTab() === 'contracts' ? 'InsurSmart · Contrats (contract-service)'
+                        : 'InsurSmart · Sinistres (claim-service)' }}
                 </h1>
                 @if (activeTab() === 'claims') {
                     <div class="config-banner">
@@ -91,10 +93,17 @@
                     (click)="activeTab.set('claims')">
                 Sinistres (claim-service)
             </button>
+            <button type="button" class="btn"
+                    [ngClass]="activeTab() === 'contracts' ? 'btn-primary' : 'btn-secondary'"
+                    (click)="activeTab.set('contracts')">
+                Contrats (contract-service)
+            </button>
         </div>
 
         @if (activeTab() === 'clients') {
             <app-client-panel />
+        } @else if (activeTab() === 'contracts') {
+            <app-contract-panel />
         } @else {
             <main class="grid">
                 <div class="col-left">
