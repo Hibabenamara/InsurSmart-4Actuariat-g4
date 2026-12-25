@@ -28,6 +28,7 @@ import java.util.Map;
 /**
  * contract-service = OAuth2 Resource Server (atelier "Securite d'un MS avec Keycloak").
  * Verifie le JWT Keycloak (signature, emetteur, expiration) et lit les roles CLIENT / AGENT / ADMIN.
+ * Les endpoints /internal/** (S2, S3) sont appeles de service a service via Eureka, sans jeton.
  */
 @Configuration
 @EnableMethodSecurity
@@ -40,6 +41,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // publics : test, catalogue en lecture, Swagger, Actuator
                         .requestMatchers("/api/contracts/hello").permitAll()
+                        // appels inter-services (S2, S3) : reseau interne, sans jeton
+                        .requestMatchers("/internal/**").permitAll()
+                        // page d'erreur Spring : afficher les vraies erreurs (404, 500)
+                        .requestMatchers("/error").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/insurance-types/**").permitAll()
                         .requestMatchers("/actuator/**", "/swagger-ui.html", "/swagger-ui/**",
                                 "/v3/api-docs", "/v3/api-docs/**").permitAll()
