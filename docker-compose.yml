@@ -139,9 +139,18 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql-contract:3306/contract_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-insursmart}
+      # <-- NOUVEAU : RabbitMQ par le nom du service Docker (chapitre 8)
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-insursmart}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-insursmart}
+      # <-- NOUVEAU : Keycloak (issuer = adresse du navigateur, jwk-set-uri = adresse dans le reseau Docker)
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/insursmart
+      INSURSMART_SECURITY_JWK_SET_URI: http://keycloak:8180/realms/insursmart/protocol/openid-connect/certs
     depends_on:
       discovery: { condition: service_started }
       mysql-contract: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }      # <-- NOUVEAU
+      keycloak: { condition: service_started }      # <-- NOUVEAU
 
   claim-service:
     <<: *spring-service
