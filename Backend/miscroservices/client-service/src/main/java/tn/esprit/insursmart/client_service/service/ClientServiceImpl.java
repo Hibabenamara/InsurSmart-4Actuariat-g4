@@ -12,7 +12,7 @@ import tn.esprit.insursmart.client_service.exception.ConflictException;
 import tn.esprit.insursmart.client_service.exception.ResourceNotFoundException;
 import tn.esprit.insursmart.client_service.mapper.ClientMapper;
 import tn.esprit.insursmart.client_service.repository.ClientRepository;
-
+import tn.esprit.insursmart.client_service.messaging.ClientProducer;
 import java.util.List;
 
 @Service
@@ -22,7 +22,7 @@ public class ClientServiceImpl implements ClientService {
 
     private final ClientRepository clientRepository;
     private final ClientMapper clientMapper;
-
+    private final ClientProducer clientProducer;
     @Override
     public ClientResponse create(ClientRequest request) {
         if (clientRepository.existsByEmail(request.getEmail())) {
@@ -32,9 +32,15 @@ public class ClientServiceImpl implements ClientService {
             throw new ConflictException("Un client avec ce keycloakUserId existe déjà : " + request.getKeycloakUserId());
         }
         Client saved = clientRepository.save(clientMapper.toEntity(request));
+
+        // Construction d'un message simple
+        String message = "Nouveau client enregistré : " + saved.getFirstName() + " " + saved.getLastName();
+
+        // Publication asynchrone dans RabbitMQ
+        clientProducer.envoyerNotification(message);
+
         return clientMapper.toResponse(saved);
     }
-
     @Override
     @Transactional(readOnly = true)
     public List<ClientResponse> getAll() {
