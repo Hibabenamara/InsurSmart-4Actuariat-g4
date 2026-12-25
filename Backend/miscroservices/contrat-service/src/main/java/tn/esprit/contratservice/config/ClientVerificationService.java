@@ -3,26 +3,27 @@ package tn.esprit.contratservice.service;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.client.circuitbreaker.CircuitBreakerFactory;
-import org.springframework.cloud.client.loadbalancer.LoadBalanced;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClient;
+import tn.esprit.contratservice.client.ClientServiceClient;
 import tn.esprit.contratservice.exception.ResourceNotFoundException;
 import tn.esprit.contratservice.exception.ServiceUnavailableException;
 
-/** S1 : GET /internal/clients/{keycloakUserId}/exists sur client-service (true = client ACTIVE, 404 = inconnu). */
+/**
+ * S1 : avant une souscription, verifier que le client existe et est ACTIVE dans client-service.
+ * Appel synchrone par OpenFeign, protege par un circuit breaker Resilience4j (fallback = 503).
+ */
 @Slf4j
 @Service
 public class ClientVerificationService {
 
-    private final RestClient client;
+    private final ClientServiceClient clientServiceClient;
     private final CircuitBreakerFactory<?, ?> cbFactory;
     private final boolean enabled;
 
-    public ClientVerificationService(@LoadBalanced RestClient.Builder builder,
+    public ClientVerificationService(ClientServiceClient clientServiceClient,
                                      CircuitBreakerFactory<?, ?> cbFactory,
-                                     @Value("${contract.client-check.base-url:http://client-service}") String baseUrl,
                                      @Value("${contract.client-check.enabled:true}") boolean enabled) {
-        this.client = builder.baseUrl(baseUrl).build();
+        this.clientServiceClient = clientServiceClient;
         this.cbFactory = cbFactory;
         this.enabled = enabled;
     }
@@ -32,32 +33,18 @@ public class ClientVerificationService {
             log.warn("Verification S1 desactivee pour userId={}", userId);
             return;
         }
-        Boolean known = cbFactory.create("clientService").run(
-                () -> callClientService(userId),
+        Boolean active = cbFactory.create("clientService").run(
+                () -> clientServiceClient.isActive(userId),
                 ex -> {
+                    if (ex instanceof ResourceNotFoundException) {
+                        return false;                       // 404 : client inconnu
+                    }
                     log.warn("S1 en echec ({}) -> fallback 503", ex.toString());
                     throw new ServiceUnavailableException(
                             "Service client indisponible, souscription refusee. Reessayez plus tard (fallback)");
                 });
-        if (!Boolean.TRUE.equals(known)) {
+        if (!Boolean.TRUE.equals(active)) {
             throw new ResourceNotFoundException("Client " + userId + " introuvable ou inactif");
         }
-    }
-
-    private Boolean callClientService(String userId) {
-        return client.get()
-                .uri("/internal/clients/{userId}/exists", userId)
-                .exchange((request, response) -> {
-                    int status = response.getStatusCode().value();
-                    if (status == 404) {
-                        return false;
-                    }
-                    if (!response.getStatusCode().is2xxSuccessful()) {
-                        throw new IllegalStateException("client-service a repondu " + status);
-                    }
-                    // client-service renvoie true (client ACTIVE) ou false (client INACTIVE)
-                    Boolean active = response.bodyTo(Boolean.class);
-                    return Boolean.TRUE.equals(active);
-                });
     }
 }
