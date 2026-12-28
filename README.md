@@ -8,6 +8,8 @@
 
 <br>
 
+[![CI](https://github.com/Hibabenamara/InsurSmart-4Actuariat-g4/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Hibabenamara/InsurSmart-4Actuariat-g4/actions/workflows/ci.yml)
+
 ![Java](https://img.shields.io/badge/Java-17-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)
 ![Spring Boot](https://img.shields.io/badge/Spring_Boot-3-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)
 ![Spring Cloud](https://img.shields.io/badge/Spring_Cloud-Gateway_·_Eureka_·_Config-6DB33F?style=for-the-badge&logo=spring&logoColor=white)
