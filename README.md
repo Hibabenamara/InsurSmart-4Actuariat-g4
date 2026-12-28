@@ -74,7 +74,7 @@ flowchart LR
     KC["🔐 Keycloak<br/>:8180"]
 
     subgraph PRIVE["🔒 Réseau privé Docker · insursmart-net"]
-        GW["🚪 API Gateway<br/>:8080"]
+        GW["🚪 API Gateway<br/>:8086"]
         EU["📒 Eureka<br/>:8761"]
         CS["⚙️ Config Server<br/>:8888"]
         MQ{{"🐇 RabbitMQ<br/>insursmart.events"}}
@@ -127,11 +127,11 @@ flowchart LR
 
 | Composant | Technologie | Port | Rôle |
 |---|---|:-:|---|
-| **api-gateway** | Spring Cloud Gateway | `8080` | Point d'entrée unique, validation du JWT, routage `lb://` |
+| **api-gateway** | Spring Cloud Gateway | `8086` | Point d'entrée unique, routage `lb://`, Swagger unifié |
 | **eureka-server** | Spring Cloud Netflix Eureka | `8761` | Registre et découverte des services |
 | **config-server** | Spring Cloud Config | `8888` | Configuration centralisée lue dans `config-repo/` |
 | **Keycloak** | Keycloak (realm `insursmart`) | `8180` | Authentification OAuth2 / OIDC, rôles `CLIENT`, `AGENT`, `ADMIN` |
-| **RabbitMQ** | RabbitMQ management | `5672` / `15672` | Exchange topic `insursmart.events`, files durables, DLQ |
+| **RabbitMQ** | RabbitMQ management | `5673` / `15673` *(interne `5672` / `15672`)* | Exchange topic `insursmart.events`, files durables, DLQ |
 | **Frontend** | Angular + keycloak-angular | `4200` | Interface Client, Agent, Admin |
 
 </details>
@@ -320,11 +320,13 @@ cd Frontend && npm install && ng serve
 | Service | URL |
 |---|---|
 | 🖥️ Frontend | http://localhost:4200 |
-| 🚪 API Gateway | http://localhost:8080 |
+| 🚪 API Gateway | http://localhost:8086 |
+| 📘 Swagger unifié (via la Gateway) | http://localhost:8086/swagger-ui.html |
 | 📒 Tableau de bord Eureka | http://localhost:8761 |
+| ⚙️ Config Server | http://localhost:8888/claim-service/docker |
 | 🔐 Console Keycloak | http://localhost:8180 |
-| 🐇 Console RabbitMQ | http://localhost:15672 |
-| 📘 Swagger d'un service Spring Boot | http://localhost:808X/swagger-ui.html |
+| 🐇 Console RabbitMQ | http://localhost:15673 *(AMQP : `localhost:5673`, compte `insursmart` / `insursmart`)* |
+| 📘 Swagger d'un service Spring Boot (mode debug) | http://localhost:808X/swagger-ui.html |
 | 📗 Swagger de notification-service | http://localhost:8085/swagger-ui |
 
 <details>
@@ -344,13 +346,13 @@ Le realm est exporté en JSON et importé automatiquement au démarrage du conte
 
 ## 📡 API
 
-Toutes les routes passent par la Gateway (`http://localhost:8080`) avec l'en-tête `Authorization: Bearer <jwt>`.
+Toutes les routes passent par la Gateway (`http://localhost:8086`) avec l'en-tête `Authorization: Bearer <jwt>`.
 
 | Préfixe | Service | Exemples |
 |---|---|---|
 | `/api/clients/**` | client-service | `GET /api/clients/me` · `PUT /api/clients/me/preferences` |
 | `/api/insurance-types/**` · `/api/subscriptions/**` · `/api/contracts/**` | contract-service | `POST /api/subscriptions` · `PATCH /api/subscriptions/{id}/decision` |
-| `/api/claims/**` | claim-service | `POST /api/claims` · `PATCH /api/claims/{id}/decision` |
+| `/api/claims/**` | claim-service | `POST /api/claims` · `GET /api/claims` · `PUT /api/claims/{id}` · `DELETE /api/claims/{id}` · `PATCH /api/claims/{id}/decision` |
 | `/api/compensations/**` | compensation-service | `GET /api/compensations/claim/{claimId}` |
 | `/api/notifications/**` · `/api/timeline/**` | notification-service | `GET /api/notifications/me` · `GET /api/timeline/claims/{id}` |
 | `/internal/**` | — | ⛔ jamais routé par la Gateway |
@@ -360,7 +362,7 @@ Toutes les routes passent par la Gateway (`http://localhost:8080`) avec l'en-tê
 
 ```http
 POST /api/claims HTTP/1.1
-Host: localhost:8080
+Host: localhost:8086
 Authorization: Bearer <jwt>
 Content-Type: application/json
 
@@ -389,6 +391,33 @@ GET /api/compensations/claim/501  ->  200 OK
 </details>
 
 Les erreurs suivent la norme **RFC 7807** (`application/problem+json`) : `status`, `title`, `detail`, et la liste des champs invalides pour une erreur `400`.
+
+---
+
+### 🚨 claim-service (détail)
+
+> Responsable : Hiba Ben Amara · Spring Boot 4.2.0 · port `8083` · MySQL `claim_db` · Eureka `CLAIM-SERVICE` · Config Server (`:8888`)
+
+**Endpoints publics (via la Gateway `:8086`, jeton Keycloak requis sauf mention)**
+
+| Méthode | URL | Rôle | Codes HTTP | Description |
+|---|---|---|---|---|
+| GET | `/api/claims/hello` | public | `200` | Test (message Config Server + port de l'instance) |
+| POST | `/api/claims` | CLIENT · AGENT · ADMIN | `201` · `400` · `401` · `409` · `503` | Déclaration (vérifie le contrat via **S2 OpenFeign**, publie `claim.created`) |
+| GET | `/api/claims` | CLIENT · AGENT · ADMIN | `200` · `401` | Liste (ses sinistres pour `CLIENT`, tous pour `AGENT`/`ADMIN`) |
+| GET | `/api/claims/{id}` | propriétaire · AGENT · ADMIN | `200` · `401` · `403` · `404` | Détail d'un sinistre |
+| PUT | `/api/claims/{id}` | propriétaire · AGENT · ADMIN | `200` · `400` · `401` · `403` · `404` · `409` · `503` | Modification d'un sinistre (`PENDING` uniquement) |
+| DELETE | `/api/claims/{id}` | propriétaire · AGENT · ADMIN | `204` · `401` · `403` · `404` · `409` | Suppression / annulation (`PENDING` uniquement) |
+| POST | `/api/claims/{id}/documents` | propriétaire · AGENT · ADMIN | `201` · `400` · `401` · `403` · `404` · `409` · `413` | Ajout de pièce jointe (max 5 MB, volume `claim-uploads`) |
+| PATCH | `/api/claims/{id}/review` | AGENT · ADMIN | `200` · `401` · `403` · `404` · `409` | Prise en charge (`PENDING → UNDER_REVIEW`) |
+| PATCH | `/api/claims/{id}/decision` | AGENT · ADMIN | `200` · `400` · `401` · `403` · `404` · `409` | `APPROVED` ou `REJECTED` (motif obligatoire ; publie `claim.approved` / `claim.rejected`) |
+| GET | `/api/claims/{id}/history` | propriétaire · AGENT · ADMIN | `200` · `401` · `403` · `404` | Chronologie des statuts et modifications |
+
+**Communication**
+
+- **Synchrone S2 (OpenFeign)** : `@FeignClient(name = "contract-service")` → `GET /internal/contracts/{id}/eligibility?userId=&incidentDate=`. `ErrorDecoder` : `404` = contrat introuvable (ne déclenche pas le circuit breaker). Circuit breaker Resilience4j : `contract-service` indisponible → **`503` (fallback)**.
+- **Asynchrone (RabbitMQ)** : publication sur `insursmart.events` après commit (`claim.created`, `claim.approved`, `claim.rejected`) ; consommation idempotente sur `claim.compensation-paid` (`compensation.paid` → statut `PAID`).
+- **Config Server (bonus)** : propriétés externalisées dans `config-repo/claim-service*.properties`, rafraîchissement à chaud via `POST /actuator/refresh`.
 
 ---
 
