@@ -25,7 +25,7 @@ public class OpenApiConfig {
                         .description("REST API to manage insurance types, guarantees, subscription requests " +
                                 "and contracts. Securise par Keycloak (JWT, roles CLIENT, AGENT, ADMIN).")
                         .contact(new Contact().name("Layla Jendoubi")))
-                .servers(List.of(new Server().url("http://localhost:" + port).description("Local")))
+                .servers(List.of(new Server().url("/").description("Via la Gateway")))
                 .components(new Components().addSecuritySchemes("bearerAuth",
                         new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer").bearerFormat("JWT")))
                 .addSecurityItem(new SecurityRequirement().addList("bearerAuth"));

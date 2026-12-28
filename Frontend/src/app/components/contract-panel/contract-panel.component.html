@@ -1,157 +1,183 @@
-<div class="config-banner" style="margin-bottom: 1rem;">
-    <span>contract-service :</span>
-    <code>{{ helloMessage() }}</code>
-    <select [ngModel]="apiTarget()" (ngModelChange)="onApiTargetChange($event)">
-        <option value="">Proxy Gateway (/api)</option>
-        <option value="http://localhost:8086">Gateway (:8086)</option>
-        <option value="http://localhost:8082">Direct contract-service (:8082)</option>
-    </select>
-    <button type="button" class="btn-link" (click)="refreshAll()">Tester</button>
+<div class="page-head">
+    <h1>Contrats et souscriptions</h1>
+    @if (!auth.isStaff()) {
+        <button type="button" class="btn btn-primary" (click)="offers.scrollIntoView({ behavior: 'smooth' })">
+            Nouvelle souscription
+        </button>
+    }
 </div>
 
 @if (errorMsg()) {
     <div class="alert alert-error">{{ errorMsg() }}</div>
 }
-@if (infoMsg()) {
-    <div class="alert alert-info">{{ infoMsg() }}</div>
-}
 
-<main class="grid">
-    <div class="col-left">
-        <!-- Catalogue (public) -->
-        <section class="card">
-            <div class="section-head">
-                <h2>Catalogue des assurances ({{ catalogue().length }})</h2>
-                <button type="button" class="btn btn-secondary" (click)="loadCatalogue()">Actualiser</button>
-            </div>
-            @if (catalogue().length === 0) {
-                <p class="muted">Aucun type d'assurance.</p>
-            } @else {
-                <div class="claim-list">
-                    @for (t of catalogue(); track t.id) {
-                        <button type="button" class="claim-item"
-                                [class.selected]="selectedType()?.id === t.id"
-                                (click)="selectType(t)">
-                            <div class="claim-item-top">
-                                <strong>{{ t.name }}</strong>
-                                <span class="badge badge-review">{{ t.code }}</span>
-                            </div>
-                            <p>{{ t.description || '-' }}</p>
-                            <small>Prime de base : {{ t.basePremium | number:'1.2-2' }} DT · {{ t.guarantees.length }} garantie(s)</small>
-                        </button>
+<section class="kpis" aria-label="Résumé du portefeuille">
+    <div class="kpi">
+        <div class="kpi-value">{{ catalogue().length }}</div>
+        <div class="kpi-label">offres au catalogue</div>
+    </div>
+    <div class="kpi">
+        <div class="kpi-value">{{ pendingCount() }}</div>
+        <div class="kpi-label">{{ auth.isStaff() ? 'demandes à traiter' : 'demandes en attente' }}</div>
+    </div>
+    <div class="kpi">
+        <div class="kpi-value">{{ activeCount() }}</div>
+        <div class="kpi-label">{{ auth.isStaff() ? 'contrats en vigueur' : 'mes contrats en vigueur' }}</div>
+    </div>
+    <div class="kpi total">
+        <div class="kpi-value">{{ annualPremium() | number:'1.0-0' }}<small>DT</small></div>
+        <div class="kpi-label">de primes annuelles</div>
+    </div>
+</section>
+
+<main class="columns">
+    <section class="card" #offers>
+        <div class="section-head">
+            <h2>Nos assurances</h2>
+            <button type="button" class="btn btn-secondary" (click)="loadCatalogue()">Actualiser</button>
+        </div>
+        @if (catalogue().length === 0) {
+            <p class="empty">Le catalogue est vide pour le moment.</p>
+        }
+        @for (t of catalogue(); track t.id) {
+            <article class="offer" [class.selected]="selectedType()?.id === t.id">
+                <button type="button" class="offer-head" (click)="selectType(t)">
+                    <span class="offer-icon" aria-hidden="true">
+                        @switch (t.code) {
+                                    @case ('AUTO') { <svg class="icon" viewBox="0 0 24 24"><path d="M3 16v-4l2-5h14l2 5v4z"/><path d="M3 12h18M7 16v3M17 16v3"/></svg> }
+                                    @case ('HOME') { <svg class="icon" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg> }
+                                    @case ('HEALTH') { <svg class="icon" viewBox="0 0 24 24"><path d="M12 20s-8-5-8-11a4 4 0 0 1 8-2 4 4 0 0 1 8 2c0 6-8 11-8 11z"/></svg> }
+                                    @case ('TRAVEL') { <svg class="icon" viewBox="0 0 24 24"><path d="M2 13l20-8-6 15-4-6z"/><path d="M12 14l10-9"/></svg> }
+                                    @default { <svg class="icon" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg> }
+                                }
+                    </span>
+                    <span>
+                        <strong>{{ t.name }}</strong>
+                        <span>{{ t.basePremium | number:'1.0-0' }} DT / an</span>
+                    </span>
+                </button>
+                <p>{{ t.description || '-' }}</p>
+                <ul>
+                    @for (g of t.guarantees; track g.id) {
+                        <li>
+                            {{ g.name }}
+                            <span>jusqu'à {{ g.coverageLimit | number:'1.0-0' }} DT, franchise {{ g.deductible | number:'1.0-0' }} DT</span>
+                        </li>
                     }
-                </div>
-            }
-        </section>
-
-        <!-- CLIENT : souscrire -->
-        @if (!auth.isStaff() && selectedType(); as type) {
-            <section class="card">
-                <h2>Souscrire : {{ type.name }}</h2>
-                @if (type.guarantees.length > 0) {
-                    <ul class="doc-list">
-                        @for (g of type.guarantees; track g.id) {
-                            <li>{{ g.name }} : plafond {{ g.coverageLimit | number:'1.0-0' }} DT, franchise {{ g.deductible | number:'1.0-0' }} DT</li>
-                        }
-                    </ul>
-                }
-                <form (ngSubmit)="subscribe()" class="form-grid">
-                    <label>
-                        Date de debut souhaitee
-                        <input type="date" name="requestedStart" [(ngModel)]="requestedStart" required />
-                    </label>
-                    <div class="full">
-                        <button type="submit" class="btn btn-primary" [disabled]="loading()">
-                            {{ loading() ? 'Envoi...' : 'Envoyer la demande' }}
+                </ul>
+                @if (!auth.isStaff()) {
+                    <div class="offer-actions">
+                        <label>
+                            Début de la couverture
+                            <input type="date" [(ngModel)]="requestedStart" />
+                        </label>
+                        <button type="button" class="btn btn-gold" [disabled]="loading() || !requestedStart"
+                                (click)="selectType(t); subscribe()">
+                            {{ loading() && selectedType()?.id === t.id ? 'Envoi...' : 'Souscrire' }}
                         </button>
                     </div>
-                </form>
-            </section>
+                }
+            </article>
         }
-    </div>
+    </section>
 
-    <div class="col-right">
-        <!-- Souscriptions -->
+    <div>
         <section class="card">
             <div class="section-head">
-                <h2>{{ auth.isStaff() ? 'Demandes de souscription' : 'Mes demandes' }} ({{ subscriptions().length }})</h2>
+                <h2>{{ auth.isStaff() ? 'Demandes de souscription' : 'Mes demandes' }}</h2>
                 <button type="button" class="btn btn-secondary" (click)="loadDataForRole()">Actualiser</button>
             </div>
 
             @if (auth.isStaff()) {
-                <div class="inline-row" style="margin-bottom: 0.75rem;">
-                    <select [(ngModel)]="statusFilter" (ngModelChange)="loadDataForRole()">
-                        <option value="SUBMITTED">SUBMITTED (a traiter)</option>
-                        <option value="APPROVED">APPROVED</option>
-                        <option value="REJECTED">REJECTED</option>
+                <div class="inline-row" style="margin-bottom: 10px;">
+                    <select [(ngModel)]="statusFilter" (ngModelChange)="loadDataForRole()" aria-label="Filtrer par statut">
+                        <option value="SUBMITTED">En attente</option>
+                        <option value="APPROVED">Acceptées</option>
+                        <option value="REJECTED">Refusées</option>
                         <option value="">Toutes</option>
                     </select>
-                    <input type="text" [(ngModel)]="decisionReason" placeholder="Motif de la decision (optionnel)" />
+                    <input type="text" [(ngModel)]="decisionReason" placeholder="Motif de la décision (obligatoire pour un refus)" />
                 </div>
             }
 
             @if (subscriptions().length === 0) {
-                <p class="muted">Aucune demande.</p>
+                <p class="empty">{{ auth.isStaff() ? 'Aucune demande à traiter.' : 'Choisissez une assurance pour envoyer votre première demande.' }}</p>
             } @else {
-                <div class="claim-list">
-                    @for (s of subscriptions(); track s.id) {
-                        <div class="claim-item">
-                            <div class="claim-item-top">
-                                <strong>#{{ s.id }} · {{ s.insuranceTypeName }}</strong>
-                                <span class="badge" [ngClass]="badgeClass(s.status)">{{ s.status }}</span>
-                            </div>
-                            <p>Debut souhaite : {{ s.requestedStart }} · demande le {{ s.createdAt | date:'short' }}</p>
-                            @if (auth.isStaff()) {
-                                <small>Client : {{ s.userId }}</small>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr><th>N°</th><th>Assurance</th><th>Début souhaité</th><th>Statut</th><th>Actions</th></tr>
+                        </thead>
+                        <tbody>
+                            @for (s of subscriptions(); track s.id) {
+                                <tr>
+                                    <td>{{ s.id }}</td>
+                                    <td>
+                                        <strong>{{ s.insuranceTypeName }}</strong>
+                                        @if (auth.isStaff()) { <small>Client {{ s.userId }}</small> }
+                                        @if (s.decisionReason) { <small>Motif : {{ s.decisionReason }}</small> }
+                                        @if (s.contractId) { <small>Contrat n° {{ s.contractId }} émis</small> }
+                                    </td>
+                                    <td>{{ s.requestedStart | date:'dd/MM/yyyy' }}</td>
+                                    <td><span class="badge" [ngClass]="badgeClass(s.status)">{{ statusLabel(s.status) }}</span></td>
+                                    <td>
+                                        @if (s.status === 'SUBMITTED') {
+                                            <div class="inline-row">
+                                                @if (auth.isStaff()) {
+                                                    <button type="button" class="btn btn-success" (click)="decide(s, 'APPROVED')">Accepter</button>
+                                                    <button type="button" class="btn btn-danger" (click)="decide(s, 'REJECTED')">Refuser</button>
+                                                } @else {
+                                                    <button type="button" class="btn btn-secondary" (click)="cancel(s)">Annuler</button>
+                                                }
+                                            </div>
+                                        }
+                                    </td>
+                                </tr>
                             }
-                            @if (s.decisionReason) {
-                                <small>Motif : {{ s.decisionReason }}</small>
-                            }
-                            @if (s.contractId) {
-                                <small>Contrat #{{ s.contractId }}</small>
-                            }
-                            @if (s.status === 'SUBMITTED') {
-                                <div class="inline-row" style="margin-top: 0.5rem;">
-                                    @if (auth.isStaff()) {
-                                        <button type="button" class="btn btn-success" (click)="decide(s, 'APPROVED')">Approuver</button>
-                                        <button type="button" class="btn btn-danger" (click)="decide(s, 'REJECTED')">Rejeter</button>
-                                    } @else {
-                                        <button type="button" class="btn btn-secondary" (click)="cancel(s)">Annuler</button>
-                                    }
-                                </div>
-                            }
-                        </div>
-                    }
+                        </tbody>
+                    </table>
                 </div>
             }
         </section>
 
-        <!-- Contrats -->
+        <!-- Contrats : chaque contrat est rendu comme un titre de police -->
         <section class="card">
-            <h2>{{ auth.isStaff() ? 'Tous les contrats' : 'Mes contrats' }} ({{ contracts().length }})</h2>
+            <h2>{{ auth.isStaff() ? 'Contrats émis' : 'Mes contrats' }}</h2>
             @if (contracts().length === 0) {
-                <p class="muted">Aucun contrat.</p>
+                <p class="empty">{{ auth.isStaff() ? 'Aucun contrat émis.' : 'Votre contrat apparaîtra ici dès que votre demande sera acceptée.' }}</p>
             } @else {
-                <div class="claim-list">
-                    @for (c of contracts(); track c.id) {
-                        <div class="claim-item">
-                            <div class="claim-item-top">
-                                <strong>{{ c.policyNumber }}</strong>
-                                <span class="badge" [ngClass]="badgeClass(c.status)">{{ c.status }}</span>
+                <div class="policies">
+                @for (c of contracts(); track c.id) {
+                    <article class="policy">
+                        <div class="policy-head">
+                            <div>
+                                <div class="policy-kicker">Police d'assurance</div>
+                                <div class="policy-number">{{ c.policyNumber }}</div>
                             </div>
-                            <p>Du {{ c.startDate }} au {{ c.endDate }} · prime {{ c.premium | number:'1.2-2' }} DT</p>
-                            <small>{{ c.guarantees.length }} garantie(s)@if (auth.isStaff()) { · client {{ c.userId }} }</small>
+                            <span class="badge" [ngClass]="badgeClass(c.status)">{{ statusLabel(c.status) }}</span>
+                        </div>
+                        <div class="policy-body">
+                            <div><span>Prend effet le</span><strong>{{ c.startDate | date:'dd/MM/yyyy' }}</strong></div>
+                            <div><span>Expire le</span><strong>{{ c.endDate | date:'dd/MM/yyyy' }}</strong></div>
+                            <div><span>Prime annuelle</span><strong class="amount">{{ c.premium | number:'1.2-2' }} DT</strong></div>
+                        </div>
+                        <div class="policy-foot">
+                            @for (g of c.guarantees; track g.id; let last = $last) {
+                                {{ g.name }}@if (!last) {, }
+                            }
                             @if (auth.isStaff()) {
-                                <div class="inline-row" style="margin-top: 0.5rem;">
-                                    <select [ngModel]="c.status" (ngModelChange)="changeContractStatus(c, $event)">
+                                <div class="inline-row" style="margin-top: 10px; justify-content: space-between;">
+                                    <span>Titulaire {{ c.userId }}</span>
+                                    <select [ngModel]="c.status" (ngModelChange)="changeContractStatus(c, $event)" aria-label="Changer le statut du contrat">
                                         @for (st of contractStatuses; track st) {
-                                            <option [value]="st">{{ st }}</option>
+                                            <option [value]="st">{{ statusLabel(st) }}</option>
                                         }
                                     </select>
                                 </div>
                             }
                         </div>
-                    }
+                    </article>
+                }
                 </div>
             }
         </section>

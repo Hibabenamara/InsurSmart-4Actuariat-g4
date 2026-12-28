@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import tn.esprit.contratservice.config.ContractSettings;
 import tn.esprit.contratservice.dto.*;
 import tn.esprit.contratservice.entity.ContractStatus;
 import tn.esprit.contratservice.security.CurrentUser;
@@ -18,13 +19,14 @@ public class ContractController {
 
     private final ContractService contractService;
     private final CurrentUser currentUser;
+    private final ContractSettings settings;
 
     @Value("${server.port:8082}")
     private String port;
 
     @GetMapping("/hello")
     public String hello() {
-        return "Hello I'm Contract Service on port " + port;
+        return settings.welcomeMessage() + " on port " + port;
     }
 
     @GetMapping

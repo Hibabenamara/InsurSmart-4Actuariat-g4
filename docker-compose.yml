@@ -126,6 +126,8 @@ services:
       SPRING_RABBITMQ_HOST: rabbitmq
       SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-insursmart}
       SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-insursmart}
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/insursmart
+      INSURSMART_SECURITY_JWK_SET_URI: http://keycloak:8180/realms/insursmart/protocol/openid-connect/certs
     depends_on:
       discovery: { condition: service_started }
       rabbitmq: { condition: service_healthy }

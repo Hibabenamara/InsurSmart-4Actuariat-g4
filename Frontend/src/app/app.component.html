@@ -1,58 +1,92 @@
-<div class="shell">
-    <header class="topbar">
+<div class="app">
+    <aside class="sidebar">
         <div class="brand">
             <div class="logo">IS</div>
-            <div>
-                <h1>
-                    {{ activeTab() === 'clients' ? 'InsurSmart · Clients (client-service)'
-                    : activeTab() === 'contracts' ? 'InsurSmart · Contrats (contract-service)'
-                        : 'InsurSmart · Sinistres (claim-service)' }}
-                </h1>
-                @if (activeTab() === 'claims') {
-                    <div class="config-banner">
-                        <span>Config Server / Hello :</span>
-                        <code>{{ helloMessage() }}</code>
-                        <button type="button" class="btn-link" (click)="loadHello()">Rafraichir</button>
-                    </div>
-                }
-            </div>
+            <div><strong>InsurSmart</strong><small>Espace assurance</small></div>
         </div>
 
-        <div class="controls">
-            @if (activeTab() === 'claims') {
+        @if (auth.isAuthenticated()) {
+            <nav class="nav" aria-label="Navigation principale">
+                <button type="button"
+                        (click)="selectTab('contracts')">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v4h-7zM13 11h7v9h-7zM4 14h7v6H4z"/></svg>
+                    Tableau de bord
+                </button>
+                <button type="button"
+                        [class.active]="activeTab() === 'clients'"
+                        (click)="selectTab('clients')">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>
+                    Clients
+                </button>
+                <button type="button"
+                        [class.active]="activeTab() === 'contracts'"
+                        (click)="selectTab('contracts')">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M10 13h6M10 17h6"/></svg>
+                    Contrats
+                </button>
+                <button type="button"
+                        [class.active]="activeTab() === 'claims'"
+                        (click)="selectTab('claims')">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M12 8v5M12 16.5v.5"/></svg>
+                    Sinistres
+                </button>
+                <button type="button"
+                        (click)="selectTab('contracts')">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3z"/><circle cx="12" cy="12" r="2.5"/></svg>
+                    Indemnisations
+                </button>
+            </nav>
+        }
+
+        <div class="service-state"
+             [class.online]="serviceOnline() === true"
+             [class.offline]="serviceOnline() === false">
+            <div class="line">
+                <span class="dot" aria-hidden="true"></span>
+                {{ serviceOnline() === null ? 'Connexion…' : serviceOnline() ? 'En ligne' : 'Hors ligne' }}
+            </div>
+            <small>{{ serviceInfo().service }} · port {{ serviceInfo().port }}<br />{{ serviceHello() }}</small>
+            <button type="button" class="btn-link" (click)="loadServiceHello()">Tester</button>
+        </div>
+    </aside>
+
+    <div class="main">
+        <header class="topbar">
+            <label class="search" title="La recherche n'est pas encore disponible">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+                <input type="search" placeholder="Recherche (bientôt disponible)" aria-label="Recherche" disabled />
+            </label>
+
+            <div class="controls">
                 <label class="target-select">
                     <span>Cible API</span>
-                    <select [ngModel]="apiTarget()" (ngModelChange)="onApiTargetChange($event)">
-                        <option value="">Proxy Gateway (/api)</option>
-                        <option value="http://localhost:8086">Gateway (:8086)</option>
-                        <option value="http://localhost:8083">Direct claim-service (:8083)</option>
+                    <select [ngModel]="currentTarget()" (ngModelChange)="onServiceTargetChange($event)">
+                        @for (o of serviceInfo().options; track o.value) {
+                            <option [value]="o.value">{{ o.label }}</option>
+                        }
                     </select>
                 </label>
-            }
 
-            @if (auth.isAuthenticated() && auth.user(); as u) {
-                <div class="user-chip">
-                    <div>
-                        <strong>{{ u.username }}</strong>
-                        <span class="role-pill">{{ u.primaryRole }}</span>
+                @if (auth.isAuthenticated() && auth.user(); as u) {
+                    <app-notification-bell />
+                    <div class="user">
+                        <span class="avatar" aria-hidden="true">{{ u.username | slice:0:2 }}</span>
+                        <div><strong>{{ u.username }}</strong><small>{{ u.primaryRole }}</small></div>
                     </div>
-                    <small>sub: {{ u.sub | slice:0:8 }}…</small>
-                </div>
-                <button type="button" class="btn btn-secondary" (click)="logout()">Deconnexion</button>
-            } @else {
-                <button type="button" class="btn btn-primary" (click)="loginPkce()">
-                    Connexion Keycloak (PKCE)
-                </button>
-            }
-        </div>
-    </header>
+                    <button type="button" class="btn btn-secondary" (click)="logout()">Déconnexion</button>
+                } @else {
+                    <button type="button" class="btn btn-primary" (click)="loginPkce()">Connexion Keycloak (PKCE)</button>
+                }
+            </div>
+        </header>
 
-    @if (errorMsg()) {
-        <div class="alert alert-error">{{ errorMsg() }}</div>
-    }
-    @if (infoMsg()) {
-        <div class="alert alert-info">{{ infoMsg() }}</div>
-    }
+        <div class="content">
+            @if (errorMsg()) {
+                <div class="alert alert-error">{{ errorMsg() }}</div>
+            }
+            @if (infoMsg()) {
+                <div class="alert alert-info">{{ infoMsg() }}</div>
+            }
 
     @if (!auth.isAuthenticated()) {
         <section class="card auth-card">
@@ -81,24 +115,9 @@
             </div>
         </section>
     } @else {
-        <!-- Barre de navigation entre les microservices -->
-        <div class="inline-row" style="margin-bottom: 1rem;">
-            <button type="button" class="btn"
-                    [ngClass]="activeTab() === 'clients' ? 'btn-primary' : 'btn-secondary'"
-                    (click)="activeTab.set('clients')">
-                Clients (client-service)
-            </button>
-            <button type="button" class="btn"
-                    [ngClass]="activeTab() === 'claims' ? 'btn-primary' : 'btn-secondary'"
-                    (click)="activeTab.set('claims')">
-                Sinistres (claim-service)
-            </button>
-            <button type="button" class="btn"
-                    [ngClass]="activeTab() === 'contracts' ? 'btn-primary' : 'btn-secondary'"
-                    (click)="activeTab.set('contracts')">
-                Contrats (contract-service)
-            </button>
-        </div>
+        @if (activeTab() !== 'contracts') {
+            <h1 class="page-title">{{ serviceInfo().title }}</h1>
+        }
 
         @if (activeTab() === 'clients') {
             <app-client-panel />
@@ -274,4 +293,10 @@
             </main>
         }
     }
+
+        </div>
+    </div>
+
+    <!-- notifications toast (partagees par tous les onglets) -->
+    <app-toast />
 </div>
