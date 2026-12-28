@@ -5,6 +5,7 @@ import { AuthService } from './services/auth.service';
 import { ApiTarget, ClaimService } from './services/claim.service';
 import { ClientApiTarget, ClientService } from './services/client.service';
 import { ContractApiTarget, ContractService } from './services/contract.service';
+import { NotificationApiTarget, NotificationService } from './services/notification.service';
 import {
     ClaimRequest,
     ClaimResponse,
@@ -13,6 +14,7 @@ import {
 } from './models/claim.model';
 import { ClientPanelComponent } from './components/client-panel/client-panel.component';
 import { ContractPanelComponent } from './components/contract-panel/contract-panel.component';
+import { NotificationPanelComponent } from './components/notification-panel/notification-panel.component';
 import { ToastComponent } from './components/toast/toast.component';
 
 interface RabbitEventStep {
@@ -23,7 +25,7 @@ interface RabbitEventStep {
     active: boolean;
 }
 
-type Tab = 'claims' | 'clients' | 'contracts';
+type Tab = 'claims' | 'clients' | 'contracts' | 'notifications';
 
 /** Ce que la barre du haut affiche pour le microservice de l'onglet actif */
 interface ServiceInfo {
@@ -36,7 +38,7 @@ interface ServiceInfo {
 @Component({
     selector: 'app-root',
     standalone: true,
-    imports: [CommonModule, FormsModule, ClientPanelComponent, ContractPanelComponent, ToastComponent],
+    imports: [CommonModule, FormsModule, ClientPanelComponent, ContractPanelComponent, NotificationPanelComponent, ToastComponent],
     templateUrl: './app.component.html',
     styleUrl: './app.component.css'
 })
@@ -45,6 +47,7 @@ export class AppComponent implements OnInit {
     private readonly claimService = inject(ClaimService);
     private readonly clientService = inject(ClientService);
     private readonly contractService = inject(ContractService);
+    private readonly notificationService = inject(NotificationService);
 
     readonly helloMessage = signal<string>('Chargement...');
     readonly claims = signal<ClaimResponse[]>([]);
@@ -79,6 +82,15 @@ export class AppComponent implements OnInit {
                         { value: 'http://localhost:8082', label: 'Direct contract-service (:8082)' }
                     ]
                 };
+            case 'notifications':
+                return {
+                    title: 'Notifications', service: 'notification-service', port: '8085',
+                    options: [
+                        { value: '', label: 'Proxy Gateway (/api)' },
+                        { value: 'http://localhost:8086', label: 'Gateway (:8086)' },
+                        { value: 'http://localhost:8085', label: 'Direct notification-service (:8085)' }
+                    ]
+                };
             default:
                 return {
                     title: 'Sinistres', service: 'claim-service', port: '8083',
@@ -96,6 +108,7 @@ export class AppComponent implements OnInit {
         switch (this.activeTab()) {
             case 'clients': return this.clientService.apiTarget();
             case 'contracts': return this.contractService.apiTarget();
+            case 'notifications': return this.notificationService.apiTarget();
             default: return this.claimService.apiTarget();
         }
     });
@@ -179,7 +192,8 @@ export class AppComponent implements OnInit {
         const tab = this.activeTab();
         const call = tab === 'clients' ? this.clientService.hello()
             : tab === 'contracts' ? this.contractService.hello()
-                : this.claimService.hello();
+                : tab === 'notifications' ? this.notificationService.hello()
+                    : this.claimService.hello();
         call.subscribe({
             next: msg => {
                 if (this.activeTab() !== tab) return;
@@ -202,6 +216,9 @@ export class AppComponent implements OnInit {
                 break;
             case 'contracts':
                 this.contractService.apiTarget.set(target as ContractApiTarget);
+                break;
+            case 'notifications':
+                this.notificationService.apiTarget.set(target as NotificationApiTarget);
                 break;
             default:
                 this.onApiTargetChange(target as ApiTarget);
