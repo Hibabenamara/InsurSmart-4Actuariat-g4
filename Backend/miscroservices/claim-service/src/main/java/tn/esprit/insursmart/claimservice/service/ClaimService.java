@@ -29,7 +29,7 @@ public class ClaimService {
     // ---------------------------------------------------------------- declaration
     @Transactional
     public ClaimResponse create(ClaimRequest req, String userId) {
-        eligibilityService.assertEligible(req.contractId(), userId);
+        eligibilityService.assertEligible(req.contractId(), userId, req.incidentDate());
 
         boolean duplicate = claimRepository.existsByUserIdAndContractIdAndIncidentDateAndStatusIn(
                 userId, req.contractId(), req.incidentDate(),
@@ -75,6 +75,49 @@ public class ClaimService {
         checkAccess(claim, userId, role);
         return historyRepository.findByClaimIdOrderByChangedAtAscIdAsc(id)
                 .stream().map(HistoryResponse::from).toList();
+    }
+
+    // ---------------------------------------------------------------- modification / suppression (PENDING)
+    @Transactional
+    public ClaimResponse update(Long id, ClaimRequest req, String userId, String role) {
+        Claim claim = findOrThrow(id);
+        checkAccess(claim, userId, role);
+        if (claim.getStatus() != ClaimStatus.PENDING) {
+            throw new InvalidStatusTransitionException(
+                    "Seul un sinistre PENDING peut etre modifie (statut actuel : " + claim.getStatus() + ")");
+        }
+
+        boolean keyChanged = !claim.getContractId().equals(req.contractId())
+                || !claim.getIncidentDate().equals(req.incidentDate());
+        if (keyChanged) {
+            eligibilityService.assertEligible(req.contractId(), claim.getUserId(), req.incidentDate());
+            boolean duplicate = claimRepository.existsByUserIdAndContractIdAndIncidentDateAndStatusInAndIdNot(
+                    claim.getUserId(), req.contractId(), req.incidentDate(),
+                    List.of(ClaimStatus.PENDING, ClaimStatus.UNDER_REVIEW), id);
+            if (duplicate) {
+                throw new InvalidStatusTransitionException(
+                        "Un sinistre identique est deja en cours pour ce contrat et cette date");
+            }
+        }
+
+        claim.setContractId(req.contractId());
+        claim.setIncidentDate(req.incidentDate());
+        claim.setDescription(req.description());
+        claim.setIncidentLocation(req.incidentLocation());
+        claim.setEstimatedDamage(req.estimatedDamage());
+        addHistory(claim, ClaimStatus.PENDING, ClaimStatus.PENDING, userId, "Sinistre modifie");
+        return ClaimResponse.from(claim);
+    }
+
+    @Transactional
+    public void delete(Long id, String userId, String role) {
+        Claim claim = findOrThrow(id);
+        checkAccess(claim, userId, role);
+        if (claim.getStatus() != ClaimStatus.PENDING) {
+            throw new InvalidStatusTransitionException(
+                    "Seul un sinistre PENDING peut etre supprime (statut actuel : " + claim.getStatus() + ")");
+        }
+        claimRepository.delete(claim);
     }
 
     // ---------------------------------------------------------------- pieces jointes
