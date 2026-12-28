@@ -9,8 +9,7 @@ import { ClientRequest, ClientResponse, ClientStatus } from '../../models/client
     selector: 'app-client-panel',
     standalone: true,
     imports: [CommonModule, FormsModule],
-    templateUrl: './client-panel.component.html',
-    styleUrl: '../../app.component.css'
+    templateUrl: './client-panel.component.html'
 })
 export class ClientPanelComponent implements OnInit {
     readonly auth = inject(AuthService);

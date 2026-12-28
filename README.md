@@ -34,6 +34,7 @@
 **[Gateway & Circuit Breaker](#-api-gateway--circuit-breaker)** ·
 **[Démarrage](#-démarrage-rapide)** ·
 **[API](#-api)** ·
+**[CI](#-intégration-continue)** ·
 **[Équipe](#-équipe)**
 
 </div>
@@ -122,7 +123,7 @@ flowchart LR
 | 📄 | **contract-service** | Catalogue, garanties, souscriptions, contrats ; source de vérité sur la couverture | Spring Boot 4 | `8082` | MySQL `contract_db` | `CONTRACT-SERVICE` |
 | 🚨 | **claim-service** | Déclaration, pièces jointes, workflow de statuts, décision de l'agent | Spring Boot 3 | `8083` | MySQL `claim_db` | `CLAIM-SERVICE` |
 | 💰 | **compensation-service** | Calcul automatique, historique des calculs, paiement simulé | Spring Boot 3 | `8084` | MySQL `compensation_db` | `COMPENSATION-SERVICE` |
-| 🔔 | **notification-service** | Notifications e-mail / in-app, timeline des sinistres | Python 3.12 · FastAPI | `8085` | MongoDB `notification_db` | `NOTIFICATION-SERVICE` |
+| 🔔 | **notification-service** | Notifications in-app (e-mail simulé) | Python 3.12 · FastAPI | `8085` | MongoDB `notification_db` | `NOTIFICATION-SERVICE` |
 
 <details>
 <summary><b>🛠️ Services d'infrastructure</b></summary>
@@ -271,6 +272,39 @@ Après arrêt des instances `claim-service`, la Gateway ouvre le circuit `claimC
   <img src="Documentation/captures/04-circuit-breaker-fallback-claim.png" alt="Fallback Resilience4j lorsque claim-service est indisponible" width="100%">
 </div>
 
+### 5. Les autres services
+
+<details>
+<summary><b>Captures contract, client, compensation et notification</b></summary>
+
+**Eureka avec tous les services**
+
+![Eureka : deux instances de claim, contract et compensation](Documentation/captures/01-eureka-2instacnes-contract-compensation-claim.png)
+
+**contract-service** : routage, deux instances, fallback
+
+![Gateway vers contract-service 8082](Documentation/captures/02-gateway-contract-8082.png)
+![Gateway vers contract-service 8088](Documentation/captures/03-gateway-contract-8088.png)
+![Fallback contract-service](Documentation/captures/04-fallback-contract.png)
+
+**client-service** : deux instances, routage, fallback
+
+![Eureka : deux instances client-service](Documentation/captures/01-eureka-deux-instances-client-service.png)
+![Gateway vers client-service 8081](Documentation/captures/02-gateway-routage-client-port-8083.png)
+![Gateway vers client-service 8091](Documentation/captures/03-gateway-load-balancing-client-port-8091.png)
+![Fallback client-service](Documentation/captures/04-circuit-breaker-fallback-client.png)
+
+**compensation-service** : répartition entre deux instances
+
+![Gateway vers compensation-service 8084](Documentation/captures/02-gateway-compensation-8084.png)
+![Gateway vers compensation-service 8092](Documentation/captures/03-gatway-compensation-8092.png)
+
+**notification-service** : routage via la Gateway
+
+![Gateway vers notification-service](Documentation/captures/03-gateway-notif.jpg)
+
+</details>
+
 ---
 
 ## 🚀 Démarrage rapide
@@ -308,8 +342,8 @@ cd Backend/api-gateway   && ./mvnw spring-boot:run
 cd Backend/client-service && ./mvnw spring-boot:run      # idem pour contract, claim, compensation
 
 # 4. Le microservice Python
-cd Backend/notification-service
-python -m venv .venv && source .venv/bin/activate
+cd Backend/miscroservices/notification-service
+python -m venv venv && source venv/bin/activate   # Windows : venv\Scripts\activate
 pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8085
 
@@ -356,7 +390,7 @@ Toutes les routes passent par la Gateway (`http://localhost:8086`) avec l'en-tê
 | `/api/insurance-types/**` · `/api/subscriptions/**` · `/api/contracts/**` | contract-service | `POST /api/subscriptions` · `PATCH /api/subscriptions/{id}/decision` |
 | `/api/claims/**` | claim-service | `POST /api/claims` · `GET /api/claims` · `PUT /api/claims/{id}` · `DELETE /api/claims/{id}` · `PATCH /api/claims/{id}/decision` |
 | `/api/compensations/**` | compensation-service | `GET /api/compensations/claim/{claimId}` |
-| `/api/notifications/**` · `/api/timeline/**` | notification-service | `GET /api/notifications/me` · `GET /api/timeline/claims/{id}` |
+| `/api/notifications/**` | notification-service | `GET /api/notifications/me` · `PATCH /api/notifications/me/read-all` |
 | `/internal/**` | — | ⛔ jamais routé par la Gateway |
 
 <details>
@@ -471,6 +505,80 @@ Invoke-RestMethod http://localhost:8086/api/subscriptions/me -Headers @{Authoriz
 
 ---
 
+### 🔔 notification-service (détail)
+
+> Responsable : Layla Jendoubi · Python 3.12 · FastAPI · port `8085` · MongoDB `notification_db` · Eureka `NOTIFICATION-SERVICE`
+
+**Rôle** : transformer les événements métier en notifications pour le client, puis les exposer à l'application.
+
+**Endpoints** (via la Gateway `:8086`, jeton Keycloak requis sauf mention)
+
+| Méthode | URL | Rôle | Codes HTTP | Description |
+|---|---|---|---|---|
+| GET | `/api/notifications/hello` | public | `200` | Test |
+| GET | `/api/notifications/me` | connecté | `200` · `401` | Mes notifications (`?unread=true` pour les non lues) |
+| GET | `/api/notifications/me/unread-count` | connecté | `200` · `401` | Nombre de non-lues |
+| PATCH | `/api/notifications/me/read-all` | connecté | `204` · `401` | Tout marquer comme lu |
+| GET | `/api/notifications` | ADMIN | `200` · `401` · `403` | Toutes les notifications (`?type=`) |
+| POST | `/api/notifications` | ADMIN | `201` · `401` · `403` · `422` | Création manuelle (test) |
+| GET | `/api/notifications/{id}` | propriétaire · ADMIN | `200` · `401` · `403` · `404` | Détail |
+| PATCH | `/api/notifications/{id}/read` | propriétaire · ADMIN | `200` · `401` · `403` · `404` | Marquer comme lue |
+| DELETE | `/api/notifications/{id}` | propriétaire · ADMIN | `204` · `401` · `403` · `404` | Supprimer |
+
+**Communication (RabbitMQ, `aio-pika`)**
+
+- File durable `notification.contract-events`, liée à `insursmart.events` par `subscription.*` et `contract.*`.
+- Événements traités : `subscription.requested` et `contract.activated`.
+- **Idempotence** : l'`eventId` est enregistré dans la collection `processed_events` (`_id` unique) ; un message reçu deux fois ne crée qu'une notification, même après un redémarrage.
+
+**Stockage** (MongoDB) : collections `notifications`, `counters` (identifiants) et `processed_events`.
+
+**Sécurité** : le JWT Keycloak est vérifié par `app/security.py` : signature **RS256** avec la clé publique lue sur le **JWKS**, émetteur et expiration (pas de vérification d'audience). L'identité est le claim `sub`, le rôle vient de `realm_access.roles` (`ADMIN` > `AGENT` > `CLIENT`). Sans jeton ou jeton invalide : `401` ; droits insuffisants : `403` ; Keycloak injoignable : `503`. Swagger (`/swagger-ui`) : bouton **Authorize**.
+
+**Variables d'environnement** : `PORT`, `MONGODB_URL`, `MONGODB_DB`, `RABBITMQ_URL`, `RABBITMQ_ENABLED`, `EUREKA_SERVER`, `EUREKA_ENABLED`, `KEYCLOAK_ISSUER_URI`, `KEYCLOAK_JWK_SET_URI`.
+
+**Lancer et tester** (PowerShell)
+
+```powershell
+cd Backend\miscroservices\notification-service
+python -m venv venv
+.\venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\venv\Scripts\python.exe -m pytest        # tests
+.\venv\Scripts\python.exe -m app.main      # service sur le port 8085
+```
+
+Les tests n'ont besoin ni de Keycloak, ni de RabbitMQ, ni de MongoDB : clé RSA de test et `mongomock`.
+
+#### Cloche de notifications (frontend)
+
+Une fois connecté, une cloche dans le bandeau affiche le nombre de non-lues et la liste (titre, message, date). Elle se rafraîchit toutes les **15 secondes**, affiche un toast à l'arrivée d'une notification et permet de tout marquer comme lu.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor C as Client
+    participant FE as Angular (cloche)
+    participant GW as Gateway
+    participant CO as contract-service
+    participant MQ as RabbitMQ
+    participant NO as notification-service
+    participant DB as MongoDB
+
+    C->>FE: Souscrire
+    FE->>GW: POST /api/subscriptions
+    GW->>CO: route lb://
+    CO-)MQ: subscription.requested (après commit)
+    MQ-)NO: file notification.contract-events
+    NO->>DB: eventId puis notification
+    loop toutes les 15 s
+        FE->>GW: GET /api/notifications/me
+        GW->>NO: route lb://
+        NO-->>FE: liste des notifications
+    end
+```
+
+---
+
 ## 🔐 Sécurité
 
 ```text
@@ -484,6 +592,24 @@ Frontend ──(Authorization Code + PKCE)──▶ Keycloak ──▶ JWT (rôl
 
 - Aucun mot de passe stocké dans client-service : l'identité vient du `sub` Keycloak.
 - Seuls le frontend, la Gateway et Keycloak sont exposés ; les services et les bases restent dans le réseau privé.
+
+---
+
+## 🔁 Intégration continue
+
+[![CI](https://github.com/Hibabenamara/InsurSmart-4Actuariat-g4/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Hibabenamara/InsurSmart-4Actuariat-g4/actions/workflows/ci.yml)
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) s'exécute à chaque push sur `main` et à chaque pull request vers `main`.
+
+| # | Job | Vérification |
+|:-:|---|---|
+| 1 | Java · `discovery` | `mvn -B -DskipTests package` (Java 17) |
+| 2 | Java · `gateway` | idem |
+| 3 | Java · `contrat-service` | idem |
+| 4 | Python · `notification-service` | `pytest` (Python 3.12) |
+| 5 | Frontend · Angular | `npm ci` puis `npx ng build` (Node 20) |
+
+Les tests Java ne sont pas exécutés par ce pipeline.
 
 ---
 
@@ -532,12 +658,12 @@ insursmart-<classe>-g<numero>/
 
 ```text
 ├── main.py       application, Swagger sur /swagger-ui
-├── routers/      notifications, timeline
+├── routers/      notifications
 ├── schemas.py    modèles Pydantic
-├── services/     logique (idempotence, lecture)
-├── repository/   MongoDB (motor)
-├── messaging/    consommateur RabbitMQ (aio-pika)
-└── security.py   validation du JWT Keycloak
+├── repository.py MongoDB (pymongo), idempotence
+├── messaging/    consommateur RabbitMQ (aio-pika) et traitement des événements
+├── security.py   validation du JWT Keycloak
+└── eureka.py     enregistrement dans Eureka
 ```
 
 </details>
@@ -548,11 +674,11 @@ insursmart-<classe>-g<numero>/
 
 - [x] **S1 – S3** · Sujet, découpage, contrats d'API, dépôt Git
 - [x] **S4** · Validation de la conception : dossier, présentation, diagrammes, projets initialisés
-- [ ] **S5** · Gateway, Eureka, Config Server, CRUD de chaque service
-- [ ] **S6** · Appels synchrones OpenFeign + Resilience4j
-- [ ] **S7** · Événements RabbitMQ et notification-service
-- [ ] **S8** · Sécurité Keycloak et contrôle des rôles
-- [ ] **S9** · Dockerisation complète et frontend
+- [x] **S5** · Gateway, Eureka, Config Server, CRUD de chaque service
+- [x] **S6** · Appels synchrones OpenFeign + Resilience4j
+- [ ] **S7** · Événements RabbitMQ et notification-service *(reste : consommer `client.*`, `claim.*`, `compensation.*` dans notification-service)*
+- [ ] **S8** · Sécurité Keycloak et contrôle des rôles *(reste : Gateway et compensation-service)*
+- [ ] **S9** · Dockerisation complète et frontend *(reste : notification-service et MongoDB dans Docker Compose)*
 - [ ] **S10** · Démonstration et soutenance
 
 ---
@@ -561,11 +687,10 @@ insursmart-<classe>-g<numero>/
 
 | Membre | Microservice | Partie groupe |
 |---|---|---|
-| **[Étudiant 1]** | 👤 client-service | Keycloak et sécurité de la Gateway |
-| **[Étudiant 2]** | 📄 contract-service | API Gateway, Eureka, Config Server |
-| **[Étudiant 3]** | 🚨 claim-service | RabbitMQ, pages sinistres du frontend |
-| **[Étudiant 4]** | 💰 compensation-service | Docker Compose et Dockerfiles |
-| **Toute l'équipe** | 🔔 notification-service | Frontend, intégration, documentation |
+| **Edam Hchicha** | 👤 client-service | Gateway (CORS, fallback client), frontend clients |
+| **Layla Jendoubi** | 📄 contract-service · 🔔 notification-service | Config Server, intégration continue, frontend contrats et notifications |
+| **Hiba Ben Amara** | 🚨 claim-service | Circuit breaker de la Gateway, frontend sinistres |
+| **Aziz Jouini** | 💰 compensation-service | Docker Compose et Dockerfiles |
 
 ### 🤝 Comment on travaille
 

@@ -1,0 +1,15 @@
+.bell { position: relative; }
+.bell-button { position: relative; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; color: var(--ink); background: #fff; border: 1px solid var(--rule); }
+.bell-button .icon { width: 20px; height: 20px; }
+.bell-count { position: absolute; top: -6px; right: -6px; min-width: 19px; padding: 0 5px; border-radius: 10px; font-size: 0.68rem; font-weight: 700; line-height: 19px; color: #fff; background: var(--red); }
+.bell-panel { position: absolute; right: 0; top: calc(100% + 10px); z-index: 20; width: min(340px, 86vw); background: #fff; border: 1px solid var(--rule); border-radius: 14px; overflow: hidden; box-shadow: 0 14px 32px rgba(19, 35, 58, 0.18); }
+.bell-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--rule); }
+.bell-head .btn-link:disabled { opacity: 0.45; cursor: default; }
+.bell-list { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; }
+.bell-item { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; padding: 10px 14px; background: transparent; border: none; border-bottom: 1px solid var(--rule-soft); color: inherit; font-size: 0.83rem; }
+.bell-item:hover { background: var(--paper); }
+.bell-item.unread { background: var(--info-bg); box-shadow: inset 3px 0 0 var(--brass); }
+.bell-item small { color: var(--muted); font-size: 0.73rem; }
+.bell-empty { margin: 0; padding: 14px; color: var(--muted); font-size: 0.83rem; }
+/* sous 900px la cloche peut se trouver a gauche : le panneau s'ouvre alors vers la droite */
+@media (max-width: 900px) { .bell-panel { position: fixed; top: auto; left: 16px; right: 16px; width: auto; margin-top: 10px; } }
