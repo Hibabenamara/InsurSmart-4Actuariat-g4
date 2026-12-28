@@ -8,6 +8,7 @@ RABBITMQ_ENABLED=false pour desactiver le consommateur RabbitMQ (tests).
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.eureka import create_eureka_client, eureka_enabled, get_port
 from app.messaging.consumer import EventConsumer, rabbit_enabled
@@ -57,11 +58,19 @@ app = FastAPI(
     description="notification-service d'InsurSmart (Python / FastAPI). Notifications in-app et e-mail simule. "
                 "Identite temporaire via les en-tetes X-User-Id et X-User-Role.",
     contact={"name": "InsurSmart 4Actuariat G4"},
-    servers=[{"url": f"http://localhost:{PORT}", "description": "Local"}],
+    servers=[{"url": "/", "description": "Via la Gateway"}],
     docs_url="/swagger-ui",
     openapi_url="/v3/api-docs",
     redoc_url="/redoc",
     lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:4200", "http://localhost:8086"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 app.include_router(notifications.router)
