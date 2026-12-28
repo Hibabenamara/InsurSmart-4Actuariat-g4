@@ -6,6 +6,7 @@ import { ApiTarget, ClaimService } from './services/claim.service';
 import { ClientApiTarget, ClientService } from './services/client.service';
 import { ContractApiTarget, ContractService } from './services/contract.service';
 import { NotificationApiTarget, NotificationService } from './services/notification.service';
+import { ContractResponse } from './models/contract.model';
 import {
     ClaimRequest,
     ClaimResponse,
@@ -51,7 +52,9 @@ export class AppComponent implements OnInit {
 
     readonly helloMessage = signal<string>('Chargement...');
     readonly claims = signal<ClaimResponse[]>([]);
+    readonly availableContracts = signal<ContractResponse[]>([]);
     readonly selectedClaim = signal<ClaimResponse | null>(null);
+    manualContractId = false;
     readonly history = signal<HistoryResponse[]>([]);
     readonly loading = signal<boolean>(false);
     readonly errorMsg = signal<string | null>(null);
@@ -119,7 +122,7 @@ export class AppComponent implements OnInit {
 
     // Formulaire declaration sinistre
     newClaim: ClaimRequest = {
-        contractId: 102,
+        contractId: 0,
         incidentDate: new Date().toISOString().slice(0, 10),
         incidentLocation: 'Tunis',
         estimatedDamage: 1800,
@@ -176,6 +179,7 @@ export class AppComponent implements OnInit {
         this.loadServiceHello();
         if (this.auth.isAuthenticated()) {
             this.loadClaims();
+            this.loadAvailableContracts();
         }
     }
 
@@ -183,6 +187,29 @@ export class AppComponent implements OnInit {
     selectTab(tab: Tab): void {
         this.activeTab.set(tab);
         this.loadServiceHello();
+        if (tab === 'claims' && this.auth.isAuthenticated()) {
+            this.loadAvailableContracts();
+        }
+    }
+
+    /** Charge les contrats reels (via contract-service) pour alimenter le selecteur du formulaire sinistre */
+    loadAvailableContracts(): void {
+        const user = this.auth.user();
+        if (!user) return;
+        const call = this.auth.isStaff()
+            ? this.contractService.allContracts()
+            : this.contractService.myContracts(user.sub);
+        call.subscribe({
+            next: list => {
+                this.availableContracts.set(list);
+                const exists = list.some(c => c.id === Number(this.newClaim.contractId));
+                if (!exists && list.length > 0 && !this.manualContractId) {
+                    const preferred = list.find(c => c.status === 'ACTIVE') ?? list[0];
+                    this.newClaim.contractId = preferred.id;
+                }
+            },
+            error: () => this.availableContracts.set([])
+        });
     }
 
     /** Appelle /hello du microservice de l'onglet actif : En ligne / Hors ligne */
@@ -255,6 +282,7 @@ export class AppComponent implements OnInit {
             await this.auth.loginWithPassword(u, p);
             this.infoMsg.set(`Connecte en tant que ${u}`);
             this.loadClaims();
+            this.loadAvailableContracts();
         } catch (e) {
             this.errorMsg.set(e instanceof Error ? e.message : 'Echec de connexion Keycloak');
         }
@@ -263,6 +291,7 @@ export class AppComponent implements OnInit {
     logout(): void {
         this.auth.logout(false);
         this.claims.set([]);
+        this.availableContracts.set([]);
         this.selectedClaim.set(null);
         this.history.set([]);
         this.clearMessages();
@@ -305,6 +334,10 @@ export class AppComponent implements OnInit {
 
     submitClaim(): void {
         this.clearMessages();
+        if (!this.newClaim.contractId || Number(this.newClaim.contractId) < 1) {
+            this.errorMsg.set('Veuillez selectionner un contrat valide.');
+            return;
+        }
         if (!this.newClaim.description.trim()) {
             this.errorMsg.set('Veuillez saisir une description du sinistre.');
             return;

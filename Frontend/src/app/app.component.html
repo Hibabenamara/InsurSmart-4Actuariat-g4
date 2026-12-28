@@ -124,9 +124,30 @@
                     <section class="card">
                         <h2>Declarer un sinistre</h2>
                         <form (ngSubmit)="submitClaim()" class="form-grid">
-                            <label>
-                                ID Contrat
-                                <input type="number" name="contractId" [(ngModel)]="newClaim.contractId" required min="1" />
+                            <label class="full">
+                                Contrat concerné
+                                @if (!manualContractId && availableContracts().length > 0) {
+                                    <select name="contractId" [(ngModel)]="newClaim.contractId" required>
+                                        @for (c of availableContracts(); track c.id) {
+                                            <option [ngValue]="c.id">
+                                                #{{ c.id }} — {{ c.policyNumber }} ({{ c.status }} · {{ c.startDate }} → {{ c.endDate }})
+                                            </option>
+                                        }
+                                    </select>
+                                } @else {
+                                    <input type="number" name="contractId" [(ngModel)]="newClaim.contractId" required min="1"
+                                           placeholder="Ex: 1" />
+                                }
+                                <small class="muted" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px;">
+                                    @if (availableContracts().length === 0) {
+                                        <span>Aucun contrat trouvé. <button type="button" class="btn-link" (click)="selectTab('contracts')">Voir l'onglet Contrats</button></span>
+                                    } @else {
+                                        <span>{{ availableContracts().length }} contrat(s) chargé(s) depuis <code>contract-service</code></span>
+                                    }
+                                    <button type="button" class="btn-link" (click)="manualContractId = !manualContractId">
+                                        {{ manualContractId ? 'Choisir dans la liste' : 'Saisir un ID (test)' }}
+                                    </button>
+                                </small>
                             </label>
                             <label>
                                 Date du sinistre
