@@ -17,7 +17,7 @@ import {
     standalone: true,
     imports: [CommonModule, FormsModule],
     templateUrl: './contract-panel.component.html',
-    styleUrl: '../../app.component.css'
+    styleUrl: './contract-panel.component.css'
 })
 export class ContractPanelComponent implements OnInit {
     readonly auth = inject(AuthService);

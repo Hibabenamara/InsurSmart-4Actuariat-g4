@@ -14,7 +14,7 @@ const REFRESH_MS = 15_000;
     standalone: true,
     imports: [CommonModule],
     templateUrl: './notification-bell.component.html',
-    styleUrl: '../../app.component.css'
+    styleUrl: './notification-bell.component.css'
 })
 export class NotificationBellComponent {
     private readonly service = inject(NotificationService);

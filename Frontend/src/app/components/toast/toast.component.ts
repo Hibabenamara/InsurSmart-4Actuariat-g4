@@ -31,12 +31,12 @@ import { ToastService } from '../../services/toast.service';
             align-items: flex-start;
             gap: 12px;
             padding: 12px 14px;
-            background: #0f3b36;
-            color: #eef3f1;
-            border-radius: 3px;
-            border-left: 4px solid #c9a24f;
-            box-shadow: 0 10px 28px rgba(15, 59, 54, 0.28);
-            font-family: "Public Sans", system-ui, sans-serif;
+            background: #13233a;
+            color: #eef1f5;
+            border-radius: 10px;
+            border-left: 4px solid #e8a33d;
+            box-shadow: 0 10px 28px rgba(19, 35, 58, 0.28);
+            font-family: "Plus Jakarta Sans", system-ui, sans-serif;
             font-size: 0.88rem;
             animation: arrive 0.25s ease-out both;
         }
