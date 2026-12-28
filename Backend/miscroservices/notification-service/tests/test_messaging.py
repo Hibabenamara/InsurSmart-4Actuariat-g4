@@ -58,3 +58,30 @@ def test_idempotence_survit_au_redemarrage():
     repository.use_client(client)
     assert handlers.handle_event(event()) is None
     assert count() == 1
+
+
+def test_claim_created():
+    e = {"eventId": "evt-c1", "eventType": "claim.created", "producer": "claim-service",
+         "payload": {"claimId": 42, "userId": "abc-123", "contractId": 7, "estimatedDamage": 1800, "status": "PENDING"}}
+    n = handlers.handle_event(e)
+    assert n is not None
+    assert n.type == "CLAIM_CREATED"
+    assert "42" in n.message and "7" in n.message and "1800" in n.message
+
+
+def test_claim_approved():
+    e = {"eventId": "evt-c2", "eventType": "claim.approved", "producer": "claim-service",
+         "payload": {"claimId": 42, "userId": "abc-123", "contractId": 7, "estimatedDamage": 1800, "status": "APPROVED"}}
+    n = handlers.handle_event(e)
+    assert n is not None
+    assert n.type == "CLAIM_APPROVED"
+    assert "42" in n.message
+
+
+def test_claim_rejected():
+    e = {"eventId": "evt-c3", "eventType": "claim.rejected", "producer": "claim-service",
+         "payload": {"claimId": 42, "userId": "abc-123", "contractId": 7, "estimatedDamage": 1800, "status": "REJECTED"}}
+    n = handlers.handle_event(e)
+    assert n is not None
+    assert n.type == "CLAIM_REJECTED"
+    assert "42" in n.message

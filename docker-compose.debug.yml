@@ -9,3 +9,7 @@ services:
     ports: ["127.0.0.1:8083:8083"]
   compensation-service:
     ports: ["127.0.0.1:8084:8084"]
+  notification-service:
+    ports: ["127.0.0.1:8085:8085"]
+  mongodb:
+    ports: ["127.0.0.1:27017:27017"]
