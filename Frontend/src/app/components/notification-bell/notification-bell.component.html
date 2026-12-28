@@ -1,0 +1,38 @@
+<div class="bell">
+    <button type="button" class="bell-button" (click)="toggle()" [attr.aria-expanded]="open()"
+            [attr.aria-label]="'Notifications : ' + unread() + ' non lue(s)'">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg>
+        @if (unread() > 0) {
+            <span class="bell-count">{{ unread() > 99 ? '99+' : unread() }}</span>
+        }
+    </button>
+
+    @if (open()) {
+        <div class="bell-panel">
+            <div class="bell-head">
+                <strong>Notifications</strong>
+                <button type="button" class="btn-link" [disabled]="unread() === 0" (click)="markAllRead()">
+                    Tout marquer comme lu
+                </button>
+            </div>
+            @if (offline()) {
+                <p class="bell-empty">Service de notification indisponible.</p>
+            }
+            <ul class="bell-list">
+                @for (n of notifications(); track n.id) {
+                    <li>
+                        <button type="button" class="bell-item" [class.unread]="!n.read" (click)="markRead(n)">
+                            <strong>{{ n.title }}</strong>
+                            <span>{{ n.message }}</span>
+                            <small>{{ n.createdAt | date:'dd/MM/yyyy HH:mm' }}</small>
+                        </button>
+                    </li>
+                } @empty {
+                    @if (!offline()) {
+                        <li class="bell-empty">Aucune notification pour le moment.</li>
+                    }
+                }
+            </ul>
+        </div>
+    }
+</div>
