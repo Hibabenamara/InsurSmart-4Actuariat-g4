@@ -1,11 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
-import {
-    NotificationCreate,
-    NotificationItem,
-    UnreadCount
-} from '../models/notification.model';
+import { Observable, map } from 'rxjs';
+import { AppNotification, NotificationCreate } from '../models/notification.model';
 import { AuthService } from './auth.service';
 
 export type NotificationApiTarget = '' | 'http://localhost:8086' | 'http://localhost:8085';
@@ -18,83 +14,62 @@ export class NotificationService {
     /** '' = proxy Angular/Nginx (/api -> Gateway 8086) */
     readonly apiTarget = signal<NotificationApiTarget>('');
 
-    private get baseUrl(): string {
+    private get api(): string {
         return `${this.apiTarget()}/api/notifications`;
     }
 
-    /**
-     * notification-service lit X-User-Id / X-User-Role.
-     * On envoie aussi Authorization: Bearer pour la compatibilite future Keycloak.
-     */
-    private headers(): HttpHeaders {
-        const user = this.auth.user();
+    /** Jeton Keycloak envoye a notification-service (Authorization: Bearer ...) */
+    private authHeaders(): HttpHeaders {
         const token = this.auth.token();
-        let h = new HttpHeaders();
-        if (user?.sub) {
-            h = h.set('X-User-Id', user.sub);
-        }
-        if (user?.primaryRole) {
-            h = h.set('X-User-Role', user.primaryRole);
-        }
-        if (token) {
-            h = h.set('Authorization', `Bearer ${token}`);
-        }
-        return h;
+        return token ? new HttpHeaders({ Authorization: `Bearer ${token}` }) : new HttpHeaders();
     }
 
     hello(): Observable<string> {
-        return this.http.get(`${this.baseUrl}/hello`, { responseType: 'text' });
+        return this.http.get(`${this.api}/hello`, { responseType: 'text' });
     }
 
-    myNotifications(unreadOnly?: boolean): Observable<NotificationItem[]> {
+    mine(unreadOnly?: boolean): Observable<AppNotification[]> {
         let params = new HttpParams();
         if (unreadOnly === true) {
             params = params.set('unread', 'true');
         }
-        return this.http.get<NotificationItem[]>(`${this.baseUrl}/me`, {
-            headers: this.headers(),
-            params
-        });
+        return this.http.get<AppNotification[]>(`${this.api}/me`, { headers: this.authHeaders(), params })
+            .pipe(map(list => list.map(n => ({ ...n, createdAt: asUtc(n.createdAt) }))));
     }
 
-    unreadCount(): Observable<UnreadCount> {
-        return this.http.get<UnreadCount>(`${this.baseUrl}/me/unread-count`, {
-            headers: this.headers()
-        });
+    unreadCount(): Observable<number> {
+        return this.http.get<{ unread: number }>(`${this.api}/me/unread-count`, { headers: this.authHeaders() })
+            .pipe(map(r => r.unread));
     }
 
-    allNotifications(type?: string): Observable<NotificationItem[]> {
+    allNotifications(type?: string): Observable<AppNotification[]> {
         let params = new HttpParams();
         if (type && type.trim()) {
             params = params.set('type', type.trim());
         }
-        return this.http.get<NotificationItem[]>(this.baseUrl, {
-            headers: this.headers(),
-            params
-        });
+        return this.http.get<AppNotification[]>(this.api, { headers: this.authHeaders(), params })
+            .pipe(map(list => list.map(n => ({ ...n, createdAt: asUtc(n.createdAt) }))));
     }
 
-    markRead(id: number): Observable<NotificationItem> {
-        return this.http.patch<NotificationItem>(`${this.baseUrl}/${id}/read`, {}, {
-            headers: this.headers()
-        });
+    create(body: NotificationCreate): Observable<AppNotification> {
+        return this.http.post<AppNotification>(this.api, body, { headers: this.authHeaders() })
+            .pipe(map(n => ({ ...n, createdAt: asUtc(n.createdAt) })));
     }
 
-    markAllRead(): Observable<void> {
-        return this.http.patch<void>(`${this.baseUrl}/me/read-all`, {}, {
-            headers: this.headers()
-        });
+    markRead(id: number): Observable<unknown> {
+        return this.http.patch(`${this.api}/${id}/read`, null, { headers: this.authHeaders() });
     }
 
-    create(body: NotificationCreate): Observable<NotificationItem> {
-        return this.http.post<NotificationItem>(this.baseUrl, body, {
-            headers: this.headers()
-        });
+    markAllRead(): Observable<unknown> {
+        return this.http.patch(`${this.api}/me/read-all`, null, { headers: this.authHeaders() });
     }
 
     delete(id: number): Observable<void> {
-        return this.http.delete<void>(`${this.baseUrl}/${id}`, {
-            headers: this.headers()
-        });
+        return this.http.delete<void>(`${this.api}/${id}`, { headers: this.authHeaders() });
     }
+}
+
+/** Les dates lues dans MongoDB sont en UTC mais sans fuseau : on l'ajoute pour afficher l'heure locale. */
+function asUtc(date: string): string {
+    return /(Z|[+-]\d{2}:\d{2})$/.test(date) ? date : `${date}Z`;
 }

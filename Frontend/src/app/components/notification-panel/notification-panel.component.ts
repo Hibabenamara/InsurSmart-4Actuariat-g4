@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../services/auth.service';
 import { NotificationService } from '../../services/notification.service';
 import { ToastService } from '../../services/toast.service';
-import { NotificationChannel, NotificationCreate, NotificationItem } from '../../models/notification.model';
+import { AppNotification, NotificationChannel, NotificationCreate } from '../../models/notification.model';
 
 @Component({
     selector: 'app-notification-panel',
@@ -18,7 +18,7 @@ export class NotificationPanelComponent implements OnInit {
     private readonly notificationService = inject(NotificationService);
     private readonly toast = inject(ToastService);
 
-    readonly notifications = signal<NotificationItem[]>([]);
+    readonly notifications = signal<AppNotification[]>([]);
     readonly unreadCount = signal<number>(0);
     readonly loading = signal<boolean>(false);
     readonly errorMsg = signal<string | null>(null);
@@ -29,7 +29,7 @@ export class NotificationPanelComponent implements OnInit {
     viewAllAdmin = false;
     typeFilter = '';
 
-    // Formulaire de test (POST /api/notifications)
+    // Formulaire de test (ADMIN uniquement : POST /api/notifications)
     newNotif: NotificationCreate = {
         userId: '',
         type: 'CLAIM_CREATED',
@@ -50,13 +50,13 @@ export class NotificationPanelComponent implements OnInit {
         this.loading.set(true);
 
         this.notificationService.unreadCount().subscribe({
-            next: res => this.unreadCount.set(res.unread),
+            next: count => this.unreadCount.set(count),
             error: () => this.unreadCount.set(0)
         });
 
         const req = (this.isAdmin() && this.viewAllAdmin)
             ? this.notificationService.allNotifications(this.typeFilter)
-            : this.notificationService.myNotifications(this.unreadOnly);
+            : this.notificationService.mine(this.unreadOnly);
 
         req.subscribe({
             next: list => {
@@ -80,7 +80,7 @@ export class NotificationPanelComponent implements OnInit {
         this.refresh();
     }
 
-    markAsRead(item: NotificationItem): void {
+    markAsRead(item: AppNotification): void {
         this.notificationService.markRead(item.id).subscribe({
             next: () => {
                 this.toast.info(`Notification #${item.id} marquée comme lue.`);
@@ -100,7 +100,7 @@ export class NotificationPanelComponent implements OnInit {
         });
     }
 
-    deleteNotification(item: NotificationItem): void {
+    deleteNotification(item: AppNotification): void {
         this.notificationService.delete(item.id).subscribe({
             next: () => {
                 this.toast.info(`Notification #${item.id} supprimée.`);

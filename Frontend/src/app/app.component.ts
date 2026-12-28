@@ -17,6 +17,7 @@ import { ClientPanelComponent } from './components/client-panel/client-panel.com
 import { ContractPanelComponent } from './components/contract-panel/contract-panel.component';
 import { NotificationPanelComponent } from './components/notification-panel/notification-panel.component';
 import { ToastComponent } from './components/toast/toast.component';
+import { NotificationBellComponent } from './components/notification-bell/notification-bell.component';
 
 interface RabbitEventStep {
     key: string;
@@ -39,7 +40,7 @@ interface ServiceInfo {
 @Component({
     selector: 'app-root',
     standalone: true,
-    imports: [CommonModule, FormsModule, ClientPanelComponent, ContractPanelComponent, NotificationPanelComponent, ToastComponent],
+    imports: [CommonModule, FormsModule, ClientPanelComponent, ContractPanelComponent, NotificationPanelComponent, ToastComponent, NotificationBellComponent],
     templateUrl: './app.component.html',
     styleUrl: './app.component.css'
 })

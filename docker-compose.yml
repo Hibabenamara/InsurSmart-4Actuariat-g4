@@ -220,10 +220,13 @@ services:
       EUREKA_SERVER: http://discovery:8761/eureka
       EUREKA_INSTANCE_HOST: notification-service
       EUREKA_INSTANCE_IP: notification-service
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/insursmart
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8180/realms/insursmart/protocol/openid-connect/certs
     depends_on:
       discovery: { condition: service_started }
       mongodb: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
+      keycloak: { condition: service_started }
 
   frontend:
     <<: *spring-service

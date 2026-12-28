@@ -38,6 +38,7 @@
             </label>
 
             @if (auth.isAuthenticated() && auth.user(); as u) {
+                <app-notification-bell />
                 <div class="user-chip">
                     <div>
                         <strong>{{ u.username }}</strong>
