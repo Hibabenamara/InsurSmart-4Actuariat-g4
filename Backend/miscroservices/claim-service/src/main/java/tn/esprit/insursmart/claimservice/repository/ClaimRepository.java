@@ -16,4 +16,7 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
 
     boolean existsByUserIdAndContractIdAndIncidentDateAndStatusIn(
             String userId, Long contractId, LocalDate incidentDate, Collection<ClaimStatus> statuses);
+
+    boolean existsByUserIdAndContractIdAndIncidentDateAndStatusInAndIdNot(
+            String userId, Long contractId, LocalDate incidentDate, Collection<ClaimStatus> statuses, Long id);
 }
