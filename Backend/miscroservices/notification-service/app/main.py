@@ -56,7 +56,7 @@ app = FastAPI(
     title="Notification Microservice API",
     version="1.0.0",
     description="notification-service d'InsurSmart (Python / FastAPI). Notifications in-app et e-mail simule. "
-                "Identite temporaire via les en-tetes X-User-Id et X-User-Role.",
+                "Securise par Keycloak : envoyer un jeton Bearer (bouton Authorize). /hello est public.",
     contact={"name": "InsurSmart 4Actuariat G4"},
     servers=[{"url": "/", "description": "Via la Gateway"}],
     docs_url="/swagger-ui",
