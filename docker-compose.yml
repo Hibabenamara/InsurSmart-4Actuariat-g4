@@ -235,6 +235,34 @@ services:
     ports:
       - "4200:80"
     depends_on: [gateway, keycloak]
+  # ------------------------------------------------------------------ Monitoring
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: insursmart-prometheus
+    restart: unless-stopped
+    networks: [insursmart-net]
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: insursmart-grafana
+    restart: unless-stopped
+    networks: [insursmart-net]
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
 
 networks:
   insursmart-net:
@@ -247,3 +275,4 @@ volumes:
   mongo-data:
   rabbitmq-data:
   claim-uploads:
+  grafana-data:
