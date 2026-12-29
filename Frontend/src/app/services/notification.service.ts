@@ -1,16 +1,22 @@
-import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { Injectable, inject, signal } from '@angular/core';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
-import { AppNotification } from '../models/notification.model';
+import { AppNotification, NotificationCreate } from '../models/notification.model';
 import { AuthService } from './auth.service';
+
+export type NotificationApiTarget = '' | 'http://localhost:8086' | 'http://localhost:8085';
 
 @Injectable({ providedIn: 'root' })
 export class NotificationService {
     private readonly http = inject(HttpClient);
     private readonly auth = inject(AuthService);
 
-    /** Toujours via le proxy /api (Gateway 8086) */
-    private readonly api = '/api/notifications';
+    /** '' = proxy Angular/Nginx (/api -> Gateway 8086) */
+    readonly apiTarget = signal<NotificationApiTarget>('');
+
+    private get api(): string {
+        return `${this.apiTarget()}/api/notifications`;
+    }
 
     /** Jeton Keycloak envoye a notification-service (Authorization: Bearer ...) */
     private authHeaders(): HttpHeaders {
@@ -18,8 +24,16 @@ export class NotificationService {
         return token ? new HttpHeaders({ Authorization: `Bearer ${token}` }) : new HttpHeaders();
     }
 
-    mine(): Observable<AppNotification[]> {
-        return this.http.get<AppNotification[]>(`${this.api}/me`, { headers: this.authHeaders() })
+    hello(): Observable<string> {
+        return this.http.get(`${this.api}/hello`, { responseType: 'text' });
+    }
+
+    mine(unreadOnly?: boolean): Observable<AppNotification[]> {
+        let params = new HttpParams();
+        if (unreadOnly === true) {
+            params = params.set('unread', 'true');
+        }
+        return this.http.get<AppNotification[]>(`${this.api}/me`, { headers: this.authHeaders(), params })
             .pipe(map(list => list.map(n => ({ ...n, createdAt: asUtc(n.createdAt) }))));
     }
 
@@ -28,12 +42,30 @@ export class NotificationService {
             .pipe(map(r => r.unread));
     }
 
+    allNotifications(type?: string): Observable<AppNotification[]> {
+        let params = new HttpParams();
+        if (type && type.trim()) {
+            params = params.set('type', type.trim());
+        }
+        return this.http.get<AppNotification[]>(this.api, { headers: this.authHeaders(), params })
+            .pipe(map(list => list.map(n => ({ ...n, createdAt: asUtc(n.createdAt) }))));
+    }
+
+    create(body: NotificationCreate): Observable<AppNotification> {
+        return this.http.post<AppNotification>(this.api, body, { headers: this.authHeaders() })
+            .pipe(map(n => ({ ...n, createdAt: asUtc(n.createdAt) })));
+    }
+
     markRead(id: number): Observable<unknown> {
         return this.http.patch(`${this.api}/${id}/read`, null, { headers: this.authHeaders() });
     }
 
     markAllRead(): Observable<unknown> {
         return this.http.patch(`${this.api}/me/read-all`, null, { headers: this.authHeaders() });
+    }
+
+    delete(id: number): Observable<void> {
+        return this.http.delete<void>(`${this.api}/${id}`, { headers: this.authHeaders() });
     }
 }
 

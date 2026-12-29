@@ -5,6 +5,8 @@ import { AuthService } from './services/auth.service';
 import { ApiTarget, ClaimService } from './services/claim.service';
 import { ClientApiTarget, ClientService } from './services/client.service';
 import { ContractApiTarget, ContractService } from './services/contract.service';
+import { NotificationApiTarget, NotificationService } from './services/notification.service';
+import { ContractResponse } from './models/contract.model';
 import {
     ClaimRequest,
     ClaimResponse,
@@ -13,6 +15,7 @@ import {
 } from './models/claim.model';
 import { ClientPanelComponent } from './components/client-panel/client-panel.component';
 import { ContractPanelComponent } from './components/contract-panel/contract-panel.component';
+import { NotificationPanelComponent } from './components/notification-panel/notification-panel.component';
 import { ToastComponent } from './components/toast/toast.component';
 import { NotificationBellComponent } from './components/notification-bell/notification-bell.component';
 
@@ -24,7 +27,7 @@ interface RabbitEventStep {
     active: boolean;
 }
 
-type Tab = 'claims' | 'clients' | 'contracts';
+type Tab = 'claims' | 'clients' | 'contracts' | 'notifications';
 
 /** Ce que la barre du haut affiche pour le microservice de l'onglet actif */
 interface ServiceInfo {
@@ -37,7 +40,7 @@ interface ServiceInfo {
 @Component({
     selector: 'app-root',
     standalone: true,
-    imports: [CommonModule, FormsModule, ClientPanelComponent, ContractPanelComponent, ToastComponent, NotificationBellComponent],
+    imports: [CommonModule, FormsModule, ClientPanelComponent, ContractPanelComponent, NotificationPanelComponent, ToastComponent, NotificationBellComponent],
     templateUrl: './app.component.html',
     styleUrl: './app.component.css'
 })
@@ -46,10 +49,13 @@ export class AppComponent implements OnInit {
     private readonly claimService = inject(ClaimService);
     private readonly clientService = inject(ClientService);
     private readonly contractService = inject(ContractService);
+    private readonly notificationService = inject(NotificationService);
 
     readonly helloMessage = signal<string>('Chargement...');
     readonly claims = signal<ClaimResponse[]>([]);
+    readonly availableContracts = signal<ContractResponse[]>([]);
     readonly selectedClaim = signal<ClaimResponse | null>(null);
+    manualContractId = false;
     readonly history = signal<HistoryResponse[]>([]);
     readonly loading = signal<boolean>(false);
     readonly errorMsg = signal<string | null>(null);
@@ -80,6 +86,15 @@ export class AppComponent implements OnInit {
                         { value: 'http://localhost:8082', label: 'Direct contract-service (:8082)' }
                     ]
                 };
+            case 'notifications':
+                return {
+                    title: 'Notifications', service: 'notification-service', port: '8085',
+                    options: [
+                        { value: '', label: 'Proxy Gateway (/api)' },
+                        { value: 'http://localhost:8086', label: 'Gateway (:8086)' },
+                        { value: 'http://localhost:8085', label: 'Direct notification-service (:8085)' }
+                    ]
+                };
             default:
                 return {
                     title: 'Sinistres', service: 'claim-service', port: '8083',
@@ -97,6 +112,7 @@ export class AppComponent implements OnInit {
         switch (this.activeTab()) {
             case 'clients': return this.clientService.apiTarget();
             case 'contracts': return this.contractService.apiTarget();
+            case 'notifications': return this.notificationService.apiTarget();
             default: return this.claimService.apiTarget();
         }
     });
@@ -107,7 +123,7 @@ export class AppComponent implements OnInit {
 
     // Formulaire declaration sinistre
     newClaim: ClaimRequest = {
-        contractId: 102,
+        contractId: 0,
         incidentDate: new Date().toISOString().slice(0, 10),
         incidentLocation: 'Tunis',
         estimatedDamage: 1800,
@@ -164,6 +180,7 @@ export class AppComponent implements OnInit {
         this.loadServiceHello();
         if (this.auth.isAuthenticated()) {
             this.loadClaims();
+            this.loadAvailableContracts();
         }
     }
 
@@ -171,6 +188,29 @@ export class AppComponent implements OnInit {
     selectTab(tab: Tab): void {
         this.activeTab.set(tab);
         this.loadServiceHello();
+        if (tab === 'claims' && this.auth.isAuthenticated()) {
+            this.loadAvailableContracts();
+        }
+    }
+
+    /** Charge les contrats reels (via contract-service) pour alimenter le selecteur du formulaire sinistre */
+    loadAvailableContracts(): void {
+        const user = this.auth.user();
+        if (!user) return;
+        const call = this.auth.isStaff()
+            ? this.contractService.allContracts()
+            : this.contractService.myContracts(user.sub);
+        call.subscribe({
+            next: list => {
+                this.availableContracts.set(list);
+                const exists = list.some(c => c.id === Number(this.newClaim.contractId));
+                if (!exists && list.length > 0 && !this.manualContractId) {
+                    const preferred = list.find(c => c.status === 'ACTIVE') ?? list[0];
+                    this.newClaim.contractId = preferred.id;
+                }
+            },
+            error: () => this.availableContracts.set([])
+        });
     }
 
     /** Appelle /hello du microservice de l'onglet actif : En ligne / Hors ligne */
@@ -180,7 +220,8 @@ export class AppComponent implements OnInit {
         const tab = this.activeTab();
         const call = tab === 'clients' ? this.clientService.hello()
             : tab === 'contracts' ? this.contractService.hello()
-                : this.claimService.hello();
+                : tab === 'notifications' ? this.notificationService.hello()
+                    : this.claimService.hello();
         call.subscribe({
             next: msg => {
                 if (this.activeTab() !== tab) return;
@@ -203,6 +244,9 @@ export class AppComponent implements OnInit {
                 break;
             case 'contracts':
                 this.contractService.apiTarget.set(target as ContractApiTarget);
+                break;
+            case 'notifications':
+                this.notificationService.apiTarget.set(target as NotificationApiTarget);
                 break;
             default:
                 this.onApiTargetChange(target as ApiTarget);
@@ -239,6 +283,7 @@ export class AppComponent implements OnInit {
             await this.auth.loginWithPassword(u, p);
             this.infoMsg.set(`Connecte en tant que ${u}`);
             this.loadClaims();
+            this.loadAvailableContracts();
         } catch (e) {
             this.errorMsg.set(e instanceof Error ? e.message : 'Echec de connexion Keycloak');
         }
@@ -247,6 +292,7 @@ export class AppComponent implements OnInit {
     logout(): void {
         this.auth.logout(false);
         this.claims.set([]);
+        this.availableContracts.set([]);
         this.selectedClaim.set(null);
         this.history.set([]);
         this.clearMessages();
@@ -289,6 +335,10 @@ export class AppComponent implements OnInit {
 
     submitClaim(): void {
         this.clearMessages();
+        if (!this.newClaim.contractId || Number(this.newClaim.contractId) < 1) {
+            this.errorMsg.set('Veuillez selectionner un contrat valide.');
+            return;
+        }
         if (!this.newClaim.description.trim()) {
             this.errorMsg.set('Veuillez saisir une description du sinistre.');
             return;

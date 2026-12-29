@@ -33,7 +33,33 @@ def build_notification(event: dict) -> NotificationCreate | None:
             message=f"Le contrat {payload.get('policyNumber')} est maintenant en vigueur.",
         )
 
-    # Les autres membres ajoutent ici leurs evenements (client.*, claim.*, compensation.*)
+    # ---------- claim-service ----------
+    if event_type == "claim.created":
+        return NotificationCreate(
+            userId=user_id,
+            type="CLAIM_CREATED",
+            title="Sinistre déclaré",
+            message=f"Votre sinistre n° {payload.get('claimId')} (contrat #{payload.get('contractId')}, "
+                    f"estimation : {payload.get('estimatedDamage')} DT) a bien été enregistré.",
+        )
+    if event_type == "claim.approved":
+        return NotificationCreate(
+            userId=user_id,
+            type="CLAIM_APPROVED",
+            title="Sinistre approuvé",
+            message=f"Votre sinistre n° {payload.get('claimId')} a été approuvé. "
+                    f"Le calcul de votre indemnisation est en cours.",
+        )
+    if event_type == "claim.rejected":
+        return NotificationCreate(
+            userId=user_id,
+            type="CLAIM_REJECTED",
+            title="Sinistre refusé",
+            message=f"Votre sinistre n° {payload.get('claimId')} a été refusé. "
+                    f"Consultez votre dossier pour connaître le motif.",
+        )
+
+    # Les autres membres ajoutent ici leurs evenements (client.*, compensation.*)
     return None
 
 

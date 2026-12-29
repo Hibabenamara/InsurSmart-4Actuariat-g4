@@ -48,6 +48,18 @@ services:
     <<: *mysql
     volumes: [mysql-compensation-data:/var/lib/mysql]
 
+  mongodb:
+    image: mongo:7
+    restart: unless-stopped
+    networks: [insursmart-net]
+    volumes: [mongo-data:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
   keycloak:
     image: quay.io/keycloak/keycloak:26.0
     restart: unless-stopped
@@ -137,6 +149,7 @@ services:
     build: ./Backend/miscroservices/contrat-service
     image: insursmart/contract-service
     environment:
+      SPRING_CONFIG_IMPORT: optional:configserver:http://config-server:8888
       SPRING_APPLICATION_JSON: *eureka-json
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql-contract:3306/contract_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: root
@@ -149,6 +162,7 @@ services:
       KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/insursmart
       INSURSMART_SECURITY_JWK_SET_URI: http://keycloak:8180/realms/insursmart/protocol/openid-connect/certs
     depends_on:
+      config-server: { condition: service_started }
       discovery: { condition: service_started }
       mysql-contract: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }      # <-- NOUVEAU
@@ -195,6 +209,27 @@ services:
       mysql-compensation: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
 
+  notification-service:
+    restart: on-failure
+    networks: [insursmart-net]
+    build: ./Backend/miscroservices/notification-service
+    image: insursmart/notification-service
+    environment:
+      PORT: "8085"
+      MONGODB_URL: mongodb://mongodb:27017
+      MONGODB_DB: notification_db
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-insursmart}:${RABBITMQ_PASSWORD:-insursmart}@rabbitmq:5672/
+      EUREKA_SERVER: http://discovery:8761/eureka
+      EUREKA_INSTANCE_HOST: notification-service
+      EUREKA_INSTANCE_IP: notification-service
+      KEYCLOAK_ISSUER_URI: http://localhost:8180/realms/insursmart
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8180/realms/insursmart/protocol/openid-connect/certs
+    depends_on:
+      discovery: { condition: service_started }
+      mongodb: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      keycloak: { condition: service_started }
+
   frontend:
     <<: *spring-service
     build: ./Frontend
@@ -230,7 +265,6 @@ services:
       - grafana-data:/var/lib/grafana
     depends_on:
       - prometheus
-  # A ajouter quand il existera : notification-service (python:3.12-slim + uvicorn, mongodb).
 
 networks:
   insursmart-net:
@@ -240,6 +274,7 @@ volumes:
   mysql-contract-data:
   mysql-claim-data:
   mysql-compensation-data:
+  mongo-data:
   rabbitmq-data:
   claim-uploads:
   grafana-data:

@@ -1,10 +1,15 @@
-export interface AppNotification {
-    id: number;
+export type NotificationChannel = 'EMAIL' | 'IN_APP';
+
+export interface NotificationCreate {
     userId: string;
     type: string;
     title: string;
     message: string;
-    channel: 'EMAIL' | 'IN_APP';
+    channel: NotificationChannel;
+}
+
+export interface AppNotification extends NotificationCreate {
+    id: number;
     read: boolean;
     createdAt: string;
 }

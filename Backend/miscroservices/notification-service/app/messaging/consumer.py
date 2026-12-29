@@ -12,9 +12,10 @@ from app.messaging.handlers import handle_event
 
 EXCHANGE = "insursmart.events"
 
-# file -> routing keys ecoutees. Memes noms que RabbitConfig de contract-service.
+# file -> routing keys ecoutees.
 QUEUES: dict[str, list[str]] = {
     "notification.contract-events": ["subscription.*", "contract.*"],
+    "notification.claim-events": ["claim.*"],
 }
 
 
